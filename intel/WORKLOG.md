@@ -1,0 +1,117 @@
+# Work log: llama.cpp on Intel Arc 140T / NPU
+
+Chronological record of what was done to set up this workspace, including dead ends.
+The clean, repeatable from-scratch procedure is in [../SETUP-INTEL.md](../SETUP-INTEL.md).
+
+## 2026-12-05
+
+### 1. Survey of the machine
+
+| Item | Found |
+|---|---|
+| CPU | Intel Core Ultra 9 285H (Arrow Lake-H) |
+| GPU | Intel Arc Pro 140T (iGPU, "16GB" = shared-memory limit), driver 32.0.101.8517 |
+| NPU | Intel AI Boost, driver 32.0.100.5540 |
+| RAM | 32 GB (shared between CPU, GPU and NPU) |
+| Toolchain | Git, CMake, Ninja, Python 3.14, VS 2022 Build Tools 17.14 (+ VS 2026 Build Tools 18.12) |
+| Intel SDKs | oneAPI 2026.0 (`C:\Program Files (x86)\Intel\oneAPI`), OpenVINO 2026.1 (`C:\Program Files (x86)\Intel\openvino_2026`) |
+| vcpkg | `C:\vcpkg` with `opencl:x64-windows` installed |
+| Models | `C:\models` already held DeepSeek-Coder-V2-Lite Q6_K and Qwen2.5-Coder-0.5B Q8_0 |
+
+OpenVINO's Python API enumerates `CPU`, `GPU` (Arc 140T) and `NPU` (AI Boost), so drivers are fine.
+
+### 2. Checking the request against reality
+
+- **"Qwen 3.8 2.7B" does not exist.** Hugging Face `Qwen/` lists Qwen3.8 as 27B, Flash-Next and
+  2.4T-A95B only. The intended model was taken to be **Qwen3.8-27B** (architecture `qwen3_5`:
+  hybrid Gated-DeltaNet linear attention + full attention every 4th layer). The user chose to set
+  up **both** Qwen3.8-27B and a small model (**Qwen3.5-2B**) for speed and NPU testing.
+- **Poros (Caistro-Labs/poros) was not used.** It is a streaming *LoRA fine-tuning* engine that
+  supports only Linux + NVIDIA (Ampere+) or Apple-silicon Macs ("Windows is not supported").
+  Fine-tuning also does not reduce inference memory: what makes a 27B model fit in ~16 GB is
+  **GGUF quantization** (4-bit ≈ 13–15 GB). Pre-quantized GGUFs from `unsloth/` were used instead.
+
+### 3. GPU vs NPU: which has more potential?
+
+- Arc 140T: Xe-LPG+ iGPU, XMX engines, ~77 INT8 TOPS, mature llama.cpp support (SYCL, Vulkan, OpenVINO).
+- AI Boost NPU: ~13 INT8 TOPS, OpenVINO-only, static shapes, small context (~1K) recommended,
+  primary format Q4_0, validated on models up to ~8B.
+- Token generation is memory-bandwidth bound and all three devices share the same LPDDR5x, so the
+  GPU's advantage is compute (prompt processing) and software maturity. **GPU chosen as the main
+  target**; NPU kept as an option for the small model (low power, frees the GPU). Benchmarks below.
+
+### 4. Updating llama.cpp to latest upstream
+
+The workspace was a snapshot (no shared history with upstream), so it was synced file-by-file:
+
+```bash
+git remote add upstream https://github.com/ggml-org/llama.cpp.git
+git fetch --depth 1 upstream master
+# delete tracked files that upstream no longer has (keeping workspace files), then overlay upstream
+comm -23 <(git ls-tree -r --name-only HEAD | sort) <(git ls-tree -r --name-only upstream/master | sort) \
+  | grep -vx init-llama.ps1 > stale.txt
+git rm -q --pathspec-from-file=stale.txt
+git checkout upstream/master -- .
+```
+
+Result: tree identical to upstream `2ed8d09` (2026-12-06) plus workspace files. Also removed a stale
+committed `bin/` install dir and an empty `OpenCL-SDK` gitlink with no `.gitmodules`.
+Upstream already contains the **OpenVINO backend** (`ggml/src/ggml-openvino`) and its docs
+(`docs/backend/OPENVINO.md`), and SYCL/Vulkan/OpenVINO all implement `GATED_DELTA_NET` and
+`SSM_CONV`, the ops Qwen3.5/3.8 need.
+
+### 5. Workspace scripts (`intel/`)
+
+Kept out of upstream directories so future syncs don't conflict:
+
+- `intel/common.ps1`: locates VS 2022 / oneAPI / OpenVINO and imports their `.bat` environments into PowerShell.
+- `intel/build.ps1 -Backend sycl|openvino|vulkan|cpu`: configures and builds into `build\Release<X>`.
+- `intel/download-models.ps1`: resumable model downloads into `C:\models`.
+- `intel/run.ps1`: server / cli / bench launcher with per-backend settings.
+
+Problems hit while writing them:
+
+1. `vcvars64.bat` prints "'vswhere.exe' is not recognized" on stderr; harmless but fatal under
+   `$ErrorActionPreference='Stop'` → stderr of the env scripts is discarded.
+2. oneAPI `setvars.bat` didn't find VS **Build Tools** ("Visual Studio was not found in a standard
+   install location") → set `VS2022INSTALLDIR` to the Build Tools path before calling it.
+3. `cmd.exe /s /c "call "...(x86)..." args"` quoting broke → write a temp `.cmd` file instead.
+4. `setvars.bat` failed with "'vars.bat' is not recognized" because the agent shell had
+   `NoDefaultCurrentDirectoryInExePath=1` (setvars does `pushd dir & call vars.bat`) → the temp
+   `.cmd` clears that variable. Normal user shells don't set it.
+5. Windows PowerShell 5.1 turns native stderr (CMake status lines, curl progress) into error
+   records when redirected → `Invoke-Native` helper that checks `$LASTEXITCODE` instead.
+
+### 6. Builds
+
+- **SYCL (JIT)**: first build OK, but the first model load spent 20+ min (CPU-bound) JIT-compiling
+  kernels without producing a token, so it was aborted.
+- **SYCL (AOT, `-DGGML_SYCL_DEVICE_ARCH=arl-h`)**: added `-SyclArch` to `build.ps1` (default
+  `arl-h`). Model load + 64 tokens on the 2B model then took 7 s end to end. `llama-ls-sycl-device`
+  shows `[level_zero:gpu:0] Intel Arc Pro 140T GPU (16GB)`, 17608M, driver 1.14.36605.
+- **OpenVINO, attempt 1**: `CL/cl2.hpp` not found. Both builds ran in one PowerShell process, so
+  the oneAPI env (from the SYCL build) made CMake pick oneAPI's OpenCL.lib/headers. Fix: `build.ps1`
+  passes `OpenCL_INCLUDE_DIR`/`OpenCL_LIBRARY` from vcpkg; builds run in fresh processes.
+- **OpenVINO, attempt 2**: `'start_time': is not a member of 'ov::ProfilingInfo'`. Installed
+  OpenVINO 2026.1 is too old; upstream pins 2026.5 (`.devops/openvino.Dockerfile`). Downloaded the
+  2026.5 Windows archive (SHA-256 verified) to `%LOCALAPPDATA%\Programs\OpenVINO\openvino_2026.5`
+  and made `common.ps1` prefer it. Build then succeeded.
+
+### 7. OpenVINO device tests
+
+- `GGML_OPENVINO_STATEFUL_EXECUTION` now prints "deprecated ... use stateless execution (the
+  default)"; the in-tree `docs/backend/OPENVINO.md` still recommends it. Removed from `run.ps1`.
+- Qwen3.5-2B Q4_0 on **OpenVINO GPU**: `Concat ... Axis 3 out of the tensor rank range [-3, 2]`
+  in the linear-attention conv-state (`conv_states_reshaped` / `qkv_mixed_transposed`), so no output.
+- Qwen3.5-2B Q4_0 on **NPU**: graph compiled (~80 s), then `ZE_RESULT_ERROR_DEVICE_LOST`.
+- Control test with upstream's validated model, Llama-3.2-1B-Instruct Q4_0 (also downloaded to
+  `C:\models`): NPU works (4.1 tok/s generation), OpenVINO GPU works (12.3 tok/s). So the NPU/driver
+  stack is fine; the OpenVINO backend just doesn't support the Qwen3.5/3.8 hybrid architecture yet.
+- 27B on OpenVINO wasn't attempted: unsupported architecture, and IQ4_XS isn't among its supported quants.
+
+### 8. Benchmarks (SYCL)
+
+See SETUP-INTEL.md §8. Qwen3.8-27B IQ4_XS: pp512 80.3 t/s, tg64 2.78 t/s.
+Qwen3.5-2B Q4_0: pp512 1061 t/s, tg128 33.2 t/s (GPU); 28.6 t/s generation on CPU.
+IQ4_XS is on SYCL's reorder/MMVQ fast path, and the 2B Q4_0 model shows the same ~37 GB/s
+effective bandwidth, so the quant type isn't the bottleneck.
