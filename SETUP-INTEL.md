@@ -192,6 +192,16 @@ Check that the GPU is visible to SYCL:
 |---|---|---|---|
 | Qwen3.8-27B | `Qwen3.8-27B-UD-IQ4_XS.gguf` | 13.4 GiB | `unsloth/Qwen3.8-27B-GGUF` |
 | Qwen3.5-2B | `Qwen3.5-2B-Q4_0.gguf` | 1.1 GiB | `unsloth/Qwen3.5-2B-GGUF` |
+| Qwen4-35B-A3B-Unbound (optional, `-Only uncensored`) | `Qwen4-35B-A3B-Unbound-RCO-IQ3_S-0000{1,2}-of-00002.gguf` | 26.2 GiB (2 parts) | `nokeepai/Qwen4-35B-A3B-Unbound-GGUF` |
+
+The default (`.\intel\download-models.ps1` with no arguments) fetches only the first two; `-Only all`
+fetches all three. Run the uncensored model with `.\launch-qwen.ps1`: its 10.7 GiB per-layer
+embedding table stays on the CPU and is read from disk on demand, and the other ~15.5 GiB goes on the
+GPU. llama-server then uses ~18 GiB of RAM, so close Visual Studio, Unity and heavy browsers first.
+It uses `--load-mode dio`, because with mmap Windows keeps those weights in RAM twice during load and
+a 32 GB machine freezes. It also needs the local SYCL `CONV_2D_DW` patch described in
+[intel/WORKLOG.md](intel/WORKLOG.md) (2026-12-15). Load it by passing the `-00001-of-00002` file;
+llama.cpp picks up part 2 from the same folder.
 
 Why these quants: the 140T can address ~16–17.6 GB. IQ4_XS is the best 27B quant that leaves room
 for an 8K KV cache and compute buffers (Q4_K_M at 15.4 GiB is too tight). If you need longer

@@ -115,3 +115,36 @@ See SETUP-INTEL.md §8. Qwen3.8-27B IQ4_XS: pp512 80.3 t/s, tg64 2.78 t/s.
 Qwen3.5-2B Q4_0: pp512 1061 t/s, tg128 33.2 t/s (GPU); 28.6 t/s generation on CPU.
 IQ4_XS is on SYCL's reorder/MMVQ fast path, and the 2B Q4_0 model shows the same ~37 GB/s
 effective bandwidth, so the quant type isn't the bottleneck.
+
+## 2026-12-15
+
+### 9. Qwen4-35B-A3B-Unbound (uncensored) on SYCL
+
+- Added `-Only uncensored` to `download-models.ps1` (two split files, 26.2 GiB) and rewrote
+  `launch-qwen.ps1` (originally bash syntax) as a PowerShell launcher. Memory split from the GGUF
+  tensor index: per_layer_token_embd 10.73 GiB (kept on CPU, `--lazy-mode on`), experts 12.64 GiB
+  + other 2.82 GiB on the GPU.
+- Startup warning `Flash Attention over K/V rows is assigned to device CPU`: harmless. SYCL's
+  FLASH_ATTN_EXT doesn't support K/V row lists (`src[5]`), so the probe disables that fused variant
+  and plain flash attention over the unified cache is used.
+- **Crash on the first request**: `ggml-sycl/conv2d-dw.cpp:123: GGML_ASSERT((kernel->type == F32 ||
+  kernel->type == F16) ...)`. The model's `blk.*.ple_conv1d.weight` is **BF16**, and SYCL's
+  `supports_op` returned `true` for every `GGML_OP_CONV_2D_DW`, so the "direct depthwise conv" fused
+  probe passed and the real graph hit the assert.
+- **Local patch** (`ggml/src/ggml-sycl/ggml-sycl.cpp`, `supports_op`): CONV_2D_DW is now reported
+  as supported only for F32/F16 kernels with F32 input/output, matching the kernel's assert. The
+  probe then disables the fused conv and qwen4exp uses its im2col + mul_mat fallback. **Re-check
+  after each upstream sync**: the overlay will overwrite this file. Drop the patch if upstream
+  has fixed it; otherwise re-apply it.
+- **System RAM exhausted / UI freezes during load** with `--load-mode mmap`. On Windows,
+  `llama_mmap::unmap_fragment` is a no-op (`src/llama-mmap.cpp`), so the ~15.5 GiB of GPU-bound weights
+  stays mapped after being copied into GPU memory, which on an iGPU is also system RAM: up to ~31 GiB
+  plus Windows on a 32 GB machine. `launch-qwen.ps1` now defaults to `--load-mode dio` (direct I/O,
+  `FILE_FLAG_NO_BUFFERING`). `--lazy-mode on` still maps the PLE table on its own
+  (`from_mapping = use_mmap || lazy.has(cur)` in `llama-model-loader.cpp`), and explicit `on` isn't
+  downgraded the way `auto` is without mmap. Expected peak ~17 GiB + OS; `-LoadMode mmap` restores the old behaviour.
+- **Verified after the patch + `--load-mode dio`**: healthy ~21 s after launch; log shows
+  `direct depthwise conv not supported, set to disabled` (fallback path in use). llama-server peaked
+  at 17.6 GiB private / ~16.0 GiB GPU shared memory and stayed flat through generation, with no freeze.
+  System available RAM went 19.4 → 3.8 GiB (Windows + apps used ~12 GiB beforehand).
+  Test chat: 289 tokens at **3.48 tok/s** generation, prompt 17.5 t/s (short prompt), answer correct.
