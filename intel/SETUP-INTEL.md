@@ -195,9 +195,18 @@ Check that the GPU is visible to SYCL:
 | Qwen3.8-27B | `Qwen3.8-27B-UD-IQ4_XS.gguf` | 13.4 GiB | `unsloth/Qwen3.8-27B-GGUF` |
 | Qwen3.5-2B | `Qwen3.5-2B-Q4_0.gguf` | 1.1 GiB | `unsloth/Qwen3.5-2B-GGUF` |
 | Qwen4-35B-A3B-Unbound (optional, `-Only uncensored`) | `Qwen4-35B-A3B-Unbound-RCO-IQ3_S-0000{1,2}-of-00002.gguf` | 26.2 GiB (2 parts) | `nokeepai/Qwen4-35B-A3B-Unbound-GGUF` |
+| Q8_0 engram table for it (optional, `-Only engram-q8`) | `Qwen4-35B-A3B-Unbound-engram-Q8_0.gguf_file` | 20.3 GiB | same repo, `engram/` |
 
 The default (`.\intel\download-models.ps1` with no arguments) fetches only the first two; `-Only all`
-fetches all three. Run the uncensored model with `.\intel\launch-qwen.ps1`: its 10.7 GiB per-layer
+fetches everything. Add `-Verify` to check SHA-256 where the publisher lists one. To watch progress,
+run `.\intel\watch-download.ps1` in a second window. The model list with sizes and checksums is in
+`intel\models.ps1`.
+
+Part 2 of the Qwen4 model is only the per-layer embedding ("engram") table, at IQ4_NL. `.\intel\launch-qwen.ps1 -Engram q8`
+swaps in the higher-precision Q8_0 table with `--ple`. llama.cpp then skips part 2, so both can stay
+in `C:\models`. The table is CPU-side and read lazily from disk, so it costs disk space, not GPU memory.
+
+Run the uncensored model with `.\intel\launch-qwen.ps1`: its 10.7 GiB per-layer
 embedding table stays on the CPU and is read from disk on demand, and the other ~15.5 GiB goes on the
 GPU. llama-server then uses ~18 GiB of RAM, so close Visual Studio, Unity and heavy browsers first.
 It uses `--load-mode dio`, because with mmap Windows keeps those weights in RAM twice during load and

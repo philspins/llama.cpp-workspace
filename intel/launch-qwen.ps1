@@ -18,8 +18,15 @@
   machine that exhausted RAM and froze the system. --lazy-mode on still maps the embedding table
   on its own, whatever the load mode.
 
+  Engram table precision (-Engram): part 2 of the download holds the per-layer embedding ("engram")
+  table at IQ4_NL. -Engram q8 swaps in the publisher's standalone Q8_0 table (20.3 GiB, download with
+  .\intel\download-models.ps1 -Only engram-q8) via --ple; llama.cpp then skips part 2, so it can stay
+  in the same folder. The table is CPU-side and read lazily from disk either way, so Q8_0 needs no
+  extra GPU memory; it trades disk space (and some file cache) for less quantization error.
+
 .EXAMPLE
   .\intel\launch-qwen.ps1
+  .\intel\launch-qwen.ps1 -Engram q8          # higher-precision Q8_0 embedding table
   .\intel\launch-qwen.ps1 -CpuMoeLayers 4 -Ctx 8192
   .\intel\launch-qwen.ps1 -LoadMode mmap      # the original behaviour
 #>
@@ -30,15 +37,23 @@ param(
     [ValidateSet('dio', 'none', 'mmap')][string]$LoadMode = 'dio',
     # Server slots (-np). 0 = llama-server default (4). Use 1 for a single client such as Claude Code,
     # so background requests can't evict the main conversation from the prompt cache.
-    [int]$Parallel = 0
+    [int]$Parallel = 0,
+    # Embedding (engram) table: iq4nl = the one in part 2 (default), q8 = standalone Q8_0 table.
+    [ValidateSet('iq4nl', 'q8')][string]$Engram = 'iq4nl'
 )
 
 . "$PSScriptRoot\common.ps1"
 
 $model = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00001-of-00002.gguf'
 $part2 = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00002-of-00002.gguf'
-foreach ($f in $model, $part2) {
-    if (-not (Test-Path -LiteralPath $f)) { throw "Missing $f - run .\intel\download-models.ps1 -Only uncensored" }
+$engramQ8 = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-engram-Q8_0.gguf_file'
+if (-not (Test-Path -LiteralPath $model)) { throw "Missing $model - run .\intel\download-models.ps1 -Only uncensored" }
+if ($Engram -eq 'q8') {
+    if (-not (Test-Path -LiteralPath $engramQ8) -or (Get-Item -LiteralPath $engramQ8).Length -ne 21760487616) {
+        throw "Missing or incomplete $engramQ8 - run .\intel\download-models.ps1 -Only engram-q8"
+    }
+} elseif (-not (Test-Path -LiteralPath $part2)) {
+    throw "Missing $part2 - run .\intel\download-models.ps1 -Only uncensored"
 }
 $exe = Join-Path (Get-BuildDir 'sycl') 'bin\llama-server.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "$exe not found (run .\intel\build.ps1 -Backend sycl)" }
@@ -58,6 +73,7 @@ $serverArgs = @(
     '--temp', '0.7', '--top-p', '0.95', '--top-k', '20', '--repeat-penalty', '1.0',
     '--host', '127.0.0.1', '--port', $Port
 )
+if ($Engram -eq 'q8') { $serverArgs += '--ple', $engramQ8 }   # replaces the IQ4_NL table in part 2
 if ($CpuMoeLayers -gt 0) { $serverArgs += '--n-cpu-moe', $CpuMoeLayers }
 if ($Parallel -gt 0) { $serverArgs += '-np', $Parallel }
 
