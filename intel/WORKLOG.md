@@ -1,7 +1,7 @@
 # Work log: llama.cpp on Intel Arc 140T / NPU
 
 Chronological record of what was done to set up this workspace, including dead ends.
-The clean, repeatable from-scratch procedure is in [../SETUP-INTEL.md](../SETUP-INTEL.md).
+The clean, repeatable from-scratch procedure is in [SETUP-INTEL.md](SETUP-INTEL.md).
 
 ## 2026-12-05
 

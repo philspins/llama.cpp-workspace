@@ -19,9 +19,9 @@
   on its own, whatever the load mode.
 
 .EXAMPLE
-  .\launch-qwen.ps1
-  .\launch-qwen.ps1 -CpuMoeLayers 4 -Ctx 8192
-  .\launch-qwen.ps1 -LoadMode mmap      # the original behaviour
+  .\intel\launch-qwen.ps1
+  .\intel\launch-qwen.ps1 -CpuMoeLayers 4 -Ctx 8192
+  .\intel\launch-qwen.ps1 -LoadMode mmap      # the original behaviour
 #>
 param(
     [int]$Ctx = 16384,
@@ -33,7 +33,7 @@ param(
     [int]$Parallel = 0
 )
 
-. "$PSScriptRoot\intel\common.ps1"
+. "$PSScriptRoot\common.ps1"
 
 $model = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00001-of-00002.gguf'
 $part2 = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00002-of-00002.gguf'

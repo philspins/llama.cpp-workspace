@@ -6,7 +6,7 @@ It also builds the OpenVINO backend for the NPU, and says what currently works t
 
 Reference machine: Lenovo, Intel Core Ultra 9 285H (Arrow Lake-H), Intel Arc Pro 140T iGPU,
 Intel AI Boost NPU, 32 GB RAM, Windows 11 Pro 26200. A chronological log of how this was worked
-out, including dead ends, is in [intel/WORKLOG.md](intel/WORKLOG.md).
+out, including dead ends, is in [WORKLOG.md](WORKLOG.md).
 
 ---
 
@@ -122,13 +122,15 @@ The workspace is upstream llama.cpp plus these files:
 
 | File | Purpose |
 |---|---|
-| `SETUP-INTEL.md` | this guide |
-| `init-llama.ps1` | one-command start of the 27B server on the GPU (port 9000) |
+| `intel/SETUP-INTEL.md` | this guide |
+| `intel/init-llama.ps1` | one-command start of the 27B server on the GPU (port 9000) |
+| `intel/launch-qwen.ps1` | server for Qwen4-35B-A3B-Unbound on the GPU (port 8080) |
 | `intel/common.ps1` | finds VS / oneAPI / OpenVINO and loads their environments into PowerShell |
 | `intel/build.ps1` | builds a backend: `-Backend sycl\|openvino\|vulkan\|cpu` |
 | `intel/download-models.ps1` | downloads the GGUF models to `C:\models` |
 | `intel/run.ps1` | runs server / cli / bench on a chosen backend and device |
 | `intel/WORKLOG.md` | how this was set up, with problems and fixes |
+| `nvidia/` | scripts for an NVIDIA GPU (CUDA); see `nvidia/README.md` |
 
 ### Updating to the latest upstream llama.cpp later
 
@@ -138,7 +140,7 @@ The workspace has no shared git history with upstream, so update by overlaying u
 # Git Bash, from the workspace root, on a clean working tree
 git fetch --depth 1 upstream master
 comm -23 <(git ls-tree -r --name-only HEAD | sort) <(git ls-tree -r --name-only upstream/master | sort) \
-  | grep -vE '^(SETUP-INTEL\.md|init-llama\.ps1|intel/)' > /tmp/stale.txt
+  | grep -vE '^(intel/|nvidia/)' > /tmp/stale.txt
 git rm -q --pathspec-from-file=/tmp/stale.txt     # files upstream deleted
 git checkout upstream/master -- .                  # everything else
 git status                                         # review, rebuild, test, then commit
@@ -195,12 +197,12 @@ Check that the GPU is visible to SYCL:
 | Qwen4-35B-A3B-Unbound (optional, `-Only uncensored`) | `Qwen4-35B-A3B-Unbound-RCO-IQ3_S-0000{1,2}-of-00002.gguf` | 26.2 GiB (2 parts) | `nokeepai/Qwen4-35B-A3B-Unbound-GGUF` |
 
 The default (`.\intel\download-models.ps1` with no arguments) fetches only the first two; `-Only all`
-fetches all three. Run the uncensored model with `.\launch-qwen.ps1`: its 10.7 GiB per-layer
+fetches all three. Run the uncensored model with `.\intel\launch-qwen.ps1`: its 10.7 GiB per-layer
 embedding table stays on the CPU and is read from disk on demand, and the other ~15.5 GiB goes on the
 GPU. llama-server then uses ~18 GiB of RAM, so close Visual Studio, Unity and heavy browsers first.
 It uses `--load-mode dio`, because with mmap Windows keeps those weights in RAM twice during load and
 a 32 GB machine freezes. It also needs the local SYCL `CONV_2D_DW` patch described in
-[intel/WORKLOG.md](intel/WORKLOG.md) (2026-12-15). Load it by passing the `-00001-of-00002` file;
+[WORKLOG.md](WORKLOG.md) (2026-12-15). Load it by passing the `-00001-of-00002` file;
 llama.cpp picks up part 2 from the same folder.
 
 Why these quants: the 140T can address ~16–17.6 GB. IQ4_XS is the best 27B quant that leaves room
@@ -214,11 +216,11 @@ Models go to `C:\models` by default; set `$env:LLAMA_MODELS_DIR` to change that.
 
 ```powershell
 # OpenAI-compatible server + web UI on http://localhost:9000 with Qwen3.8-27B on the GPU
-.\init-llama.ps1
+.\intel\init-llama.ps1
 #   same as: .\intel\run.ps1 -Mode server -Model big -Backend sycl
 
 # Small, fast model instead
-.\init-llama.ps1 -Model small
+.\intel\init-llama.ps1 -Model small
 
 # Interactive terminal chat
 .\intel\run.ps1 -Mode cli -Model big
