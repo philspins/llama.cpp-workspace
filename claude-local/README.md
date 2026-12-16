@@ -1,0 +1,89 @@
+# Claude Code with a local model
+
+Claude Code sessions started **in this folder** (`claude-local/` in this repo) send their requests
+to a local llama.cpp server instead of Anthropic. Every other folder, and your global `~/.claude/settings.json`, is unaffected.
+
+## Use
+
+1. Start the model in its own PowerShell window and leave it running:
+
+   ```powershell
+   cd claude-local      # from the root of this repo
+   .\start-local-model.ps1                  # Qwen4-35B-A3B-Unbound (default)
+   .\start-local-model.ps1 -Engram q8       # Qwen4 with the higher-precision Q8_0 embedding table
+   .\start-local-model.ps1 -Model qwen27b   # Qwen3.8-27B
+   .\start-local-model.ps1 -Model qwen2b    # Qwen3.5-2B, fast but weak
+   ```
+
+   Wait for `server is listening on http://127.0.0.1:8080`.
+
+2. Open **this folder** in VS Code (File → Open Folder… → `claude-local`) and use the Claude
+   extension, or run `claude` from a terminal in this folder.
+
+3. To go back to Claude, open any other folder. Stop the server with Ctrl+C in its window.
+
+## Using the local model in another repo
+
+`use-model.ps1` switches any repo between live Claude and the local model by adding/removing the
+same env keys in that repo's `.claude/settings.local.json` (other settings in the file are kept),
+and keeps that file out of git via `.git/info/exclude` (no tracked files change):
+
+```powershell
+cd claude-local      # from the root of this repo (or give the full path to the script)
+$repo = 'C:\path\to\other-repo'
+.\use-model.ps1 local  -Repo $repo   # local model
+.\use-model.ps1 claude -Repo $repo   # back to live Claude
+.\use-model.ps1 status -Repo $repo
+```
+
+Switching affects **new** sessions only: start a new Claude conversation in VS Code (or reload the
+window). From a terminal you can also do a one-off local session without switching anything:
+`claude --settings <this-repo>\claude-local\.claude\settings.json`.
+
+## How it works
+
+`.claude/settings.json` (in this folder) sets environment variables for sessions started here:
+
+| Variable | Value | Why |
+|---|---|---|
+| `ANTHROPIC_BASE_URL` | `http://127.0.0.1:8080` | llama-server's Anthropic-compatible `/v1/messages` endpoint |
+| `ANTHROPIC_AUTH_TOKEN` | `local` | any value; llama-server doesn't check it (no `--api-key`) |
+| `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `local` | main and background models both go to the local server (the name is ignored) |
+| `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | `1` | no telemetry or other nonessential calls |
+| `ENABLE_TOOL_SEARCH` | `false` | keeps the tool list identical between requests (see below) |
+| `disableClaudeAiConnectors` (top-level setting) | `true` | claude.ai connectors would join the tool list mid-session (see below) |
+
+**Why the last two matter (prompt cache).** Qwen4 is a hybrid model: llama-server can only resume
+from saved checkpoints, which it makes at user messages, not inside the system prompt. Claude Code
+sends its tool list before the first user message. If that list changes between requests, the
+server must re-read the whole 15–24K-token prompt on every step (70–120 s each). Two things were
+changing it: tool search added and removed a `DeferredToolPlaceholder` tool, and claude.ai MCP
+connectors appeared from the second request on. (`ENABLE_CLAUDEAI_MCP_SERVERS=false` in the `env`
+block did NOT work for that; the `disableClaudeAiConnectors` setting does.) With both off, a
+follow-up step re-used 100% of the cache: 1,165 new tokens in 8 s instead of 24K tokens in 123 s.
+The first request of each new session still reads the full ~20K-token prompt (~1.7 min).
+To debug cache misses, start the server with `$env:LLAMA_SERVER_SLOTS_DEBUG='1'`; it logs the text
+around the first difference between consecutive prompts.
+
+## Things to know
+
+- **The server must be running.** Sessions here don't fall back to Anthropic; they fail to connect.
+- **Open this folder itself.** Opening a parent folder doesn't apply these settings.
+- **Memory (32 GB laptop, iGPU shares RAM):** Qwen4-35B needs ~18 GiB. With Visual Studio or a
+  heavy browser open it can run out and freeze Windows. `start-local-model.ps1` refuses to start
+  when free RAM is too low (`-Force` overrides).
+- **Speed:** Claude Code sends a large system prompt + tool list with each new conversation, which
+  the local model has to read before replying (Qwen4 reads ~165 tokens/s and writes ~3.5 tokens/s).
+  Later turns reuse the server's prompt cache. Expect minutes per step, not seconds.
+- **Quality:** small local models are much weaker than Claude at multi-step agentic work.
+- Context defaults to 32K (`-Ctx` to change). Claude Code's prompt alone needs a large share of it.
+- **The chat template comes from the model file.** With `--jinja`, llama-server formats prompts using
+  the template stored inside the GGUF, and a tampered template can steer a model into issuing tool
+  calls (JFrog's ["Agent Takeout" report](https://research.jfrog.com/post/agent-akeout-hugging-face-model-delivers-a-ret-and-monero-miner-exclusively-to-agents/)
+  describes a repackaged Qwen4 GGUF doing this). On 2026-12-15 the template in the Qwen4-35B-A3B-Unbound
+  RCO-IQ3_S part 1 was compared with the official `Qwen/Qwen4-35B-A3B` one and bartowski's GGUF: identical
+  apart from line endings. Keep Claude Code's permission prompts on (no bypass-permissions mode) with a
+  local model, and compare the template of any other GGUF you add.
+
+The launchers it starts are `intel\launch-qwen.ps1` (Qwen4) and `intel\run.ps1` (the others); model
+files and builds are described in `intel/SETUP-INTEL.md`.

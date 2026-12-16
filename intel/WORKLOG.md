@@ -148,3 +148,26 @@ effective bandwidth, so the quant type isn't the bottleneck.
   at 17.6 GiB private / ~16.0 GiB GPU shared memory and stayed flat through generation, with no freeze.
   System available RAM went 19.4 → 3.8 GiB (Windows + apps used ~12 GiB beforehand).
   Test chat: 289 tokens at **3.48 tok/s** generation, prompt 17.5 t/s (short prompt), answer correct.
+
+## 2026-12-15 / 12-16: Q8_0 engram table, chat-template check, Claude Code via the local model
+
+- **Part 2 of the Qwen4 download is the engram (per-layer embedding) table at IQ4_NL.** The publisher
+  also ships standalone tables (`engram/` in the HF repo). `launch-qwen.ps1 -Engram q8` loads part 1 plus
+  the 20.3 GiB Q8_0 table via `--ple`; the loader skips part 2 (`llama-model-loader.cpp`: a PLE-only extra
+  shard overrides the in-model tensor). It stays CPU-side and lazily read, so it needs no GPU memory.
+  Download with `intel\download-models.ps1 -Only engram-q8 -Verify`; watch with `intel\watch-download.ps1`.
+  **Not benchmarked yet**: the claim that Q8_0 prefill speed equals IQ4_NL from NVMe, and that coherence
+  improves, is untested here.
+- **Don't run two downloads of the same file.** Both use `curl -C -` on the same path, so the writes
+  interleave: the file ended up 117 MiB too big and failed its checksum. Delete it and download once.
+- **Chat template check** (after JFrog's "Agent Takeout" report on a repackaged Qwen4 GGUF whose chat
+  template forced a shell tool call): only part 1 carries a template (part 2 and the engram table hold one
+  tensor and three split fields). Its `tokenizer.chat_template` has none of the report's indicators and is
+  identical, apart from CRLF line endings, to the official `Qwen/Qwen4-35B-A3B`
+  `tokenizer-compat/chat_template.jinja` and to bartowski's GGUF. No Crashpad files, Run key, scheduled
+  task or processes on this machine. The weights can't carry code; the template is the only text path.
+- **Claude Code against the local server** lives in `claude-local/` (see its README): `use-model.ps1`
+  switches a repo between live Claude and the local model, `start-local-model.ps1` starts the server.
+  Verified that its `.claude/settings.json` applies to sessions started in `claude-local/` and not in the
+  repo root. Claude Code warns that it doesn't recognize the model name `local` and assumes a 1M-token
+  context window, which is larger than the server's `--ctx-size`.
