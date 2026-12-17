@@ -24,17 +24,31 @@ to a local llama.cpp server instead of Anthropic. Every other folder, and your g
 
 ## Using the local model in another repo
 
-`use-model.ps1` switches any repo between live Claude and the local model by adding/removing the
-same env keys in that repo's `.claude/settings.local.json` (other settings in the file are kept),
+`use-model.ps1` switches any repo between live Claude, the local model, and a llama-server on another
+computer by adding/removing the same env keys in that repo's `.claude/settings.local.json` (other settings in the file are kept),
 and keeps that file out of git via `.git/info/exclude` (no tracked files change):
 
 ```powershell
 cd claude-local      # from the root of this repo (or give the full path to the script)
 $repo = 'C:\path\to\other-repo'
 .\use-model.ps1 local  -Repo $repo   # local model
+.\use-model.ps1 remote 192.168.1.50 -Repo $repo   # server on another computer (IP or host name)
 .\use-model.ps1 claude -Repo $repo   # back to live Claude
 .\use-model.ps1 status -Repo $repo
 ```
+
+**Remote.** `remote <address>` is the same as `local` with the server URL set to that computer
+(`http://<address>:8080`; use `192.168.1.50:9000` or `-Port 9000` for another port). On the other
+computer the server has to listen on the network, not just on localhost, and its firewall has to
+allow the port: start it with `--host 0.0.0.0`, for example `nvidia\launch-qwen.ps1 -ListenHost
+0.0.0.0` (`intel\launch-qwen.ps1` is fixed to `127.0.0.1`). `use-model.ps1` warns if nothing answers
+at that address. llama-server has no password unless it is started with `--api-key`, so anyone who
+can reach that port can use the model: only do this on a network you trust.
+
+If `remote` reports that nothing answered and the request just times out, check on the other
+computer that the server listens on `0.0.0.0` (`Get-NetTCPConnection -LocalPort 8080 -State Listen`
+should not show `127.0.0.1`). Windows silently drops connections to a port nobody is listening on at
+that address, so a localhost-only server looks the same as a blocked port.
 
 Switching affects **new** sessions only: start a new Claude conversation in VS Code (or reload the
 window). From a terminal you can also do a one-off local session without switching anything:

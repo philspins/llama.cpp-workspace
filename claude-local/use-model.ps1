@@ -1,27 +1,49 @@
 <#
 .SYNOPSIS
-  Switch Claude Code in a repo between live Claude (Anthropic) and the local llama.cpp model.
+  Switch Claude Code in a repo between live Claude (Anthropic), the local llama.cpp model, and a
+  llama.cpp server running on another computer on your network.
 
 .DESCRIPTION
   'local'  adds the local-model env keys to <Repo>\.claude\settings.local.json (merging with
            anything already in that file) and keeps that file out of git via .git\info\exclude.
+  'remote' <address>  the same, but pointed at a llama-server on another computer. The address is an
+           IP address or host name, optionally with a port (192.168.1.50 or 192.168.1.50:9000);
+           the port is 8080 unless you give one here or with -Port. That server must listen on the
+           network, not just on localhost (--host 0.0.0.0, e.g. nvidia\launch-qwen.ps1 -ListenHost
+           0.0.0.0), and its firewall must allow the port. llama-server has no password unless it
+           was started with --api-key, so anyone on that network can use it.
   'claude' removes exactly those keys again; deletes the file if nothing else is left in it.
-  'status' shows which one the repo is set to and whether the local server is up.
+  'status' shows which one the repo is set to and whether that server answers.
 
   Takes effect for NEW Claude Code sessions: in VS Code start a new Claude conversation
   (or Developer: Reload Window); in a terminal, start `claude` again.
 
 .EXAMPLE
   .\use-model.ps1 local  -Repo 'C:\path\to\other-repo'
+  .\use-model.ps1 remote 192.168.1.50 -Repo 'C:\path\to\other-repo'
+  .\use-model.ps1 remote 192.168.1.50:9000 -Repo 'C:\path\to\other-repo'
   .\use-model.ps1 claude -Repo 'C:\path\to\other-repo'
   .\use-model.ps1 status -Repo 'C:\path\to\other-repo'
 #>
 param(
-    [Parameter(Mandatory = $true, Position = 0)][ValidateSet('local', 'claude', 'status')][string]$Use,
+    [Parameter(Mandatory = $true, Position = 0)][ValidateSet('local', 'remote', 'claude', 'status')][string]$Use,
+    [Parameter(Position = 1)][string]$Address,   # only for 'remote': IP address or host name, optionally :port
     [string]$Repo = (Get-Location).Path,
-    [string]$BaseUrl = 'http://127.0.0.1:8080'
+    [string]$BaseUrl = 'http://127.0.0.1:8080',  # 'local' only; 'remote' builds its own from -Address
+    [ValidateRange(1, 65535)][int]$Port = 8080   # 'remote' only, when -Address has no :port
 )
 $ErrorActionPreference = 'Stop'
+
+if ($Use -eq 'remote') {
+    if (-not $Address) { throw "remote needs the other computer's address, e.g.: .\use-model.ps1 remote 192.168.1.50 -Repo <repo>" }
+    $m = [regex]::Match($Address, '^(?<host>[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?)(:(?<port>\d{1,5}))?$')
+    if (-not $m.Success) { throw "'$Address' is not an IP address or host name (optionally followed by :port)." }
+    $remotePort = if ($m.Groups['port'].Success) { [int]$m.Groups['port'].Value } else { $Port }
+    if ($remotePort -lt 1 -or $remotePort -gt 65535) { throw "Port $remotePort is out of range (1-65535)." }
+    $BaseUrl = "http://$($m.Groups['host'].Value):$remotePort"
+} elseif ($Address) {
+    throw "An address only applies to 'remote'."
+}
 
 $localEnv = [ordered]@{
     ANTHROPIC_BASE_URL                       = $BaseUrl
@@ -61,8 +83,16 @@ function Write-Settings($obj) {
     [IO.File]::WriteAllText($settingsPath, $json + "`n", (New-Object Text.UTF8Encoding $false))   # UTF-8, no BOM
 }
 
-function Test-ServerUp {
-    try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "$BaseUrl/health").StatusCode -eq 200 } catch { $false }
+function Test-ServerUp([string]$Url) {
+    try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "$Url/health").StatusCode -eq 200 } catch { $false }
+}
+
+# claude = no custom server configured; local = loopback address; remote = anything else.
+function Get-Mode($url) {
+    if (-not $url) { return 'claude' }
+    $u = $null
+    if ([uri]::TryCreate($url, [UriKind]::Absolute, [ref]$u) -and $u.IsLoopback) { return 'local' }
+    return 'remote'
 }
 
 # Keep settings.local.json out of git without touching the repo's tracked .gitignore.
@@ -77,15 +107,17 @@ function Add-GitExclude {
 }
 
 $settings = Read-Settings
-$current = if ($settings.PSObject.Properties['env'] -and $settings.env.PSObject.Properties['ANTHROPIC_BASE_URL']) { 'local' } else { 'claude' }
+$configuredUrl = if ($settings.PSObject.Properties['env'] -and $settings.env.PSObject.Properties['ANTHROPIC_BASE_URL']) { $settings.env.ANTHROPIC_BASE_URL } else { $null }
+$current = Get-Mode $configuredUrl
 
 switch ($Use) {
     'status' {
         Write-Host "Repo:   $Repo"
-        Write-Host "Model:  $current$(if ($current -eq 'local') { " ($($settings.env.ANTHROPIC_BASE_URL))" })"
-        Write-Host "Server: $(if (Test-ServerUp) { "up at $BaseUrl" } else { "not running at $BaseUrl" })"
+        Write-Host "Model:  $current$(if ($configuredUrl) { " ($configuredUrl)" })"
+        $checkUrl = if ($configuredUrl) { $configuredUrl } else { $BaseUrl }
+        Write-Host "Server: $(if (Test-ServerUp $checkUrl) { "up at $checkUrl" } else { "not running at $checkUrl" })"
     }
-    'local' {
+    { $_ -in 'local', 'remote' } {
         if (-not $settings.PSObject.Properties['env']) { $settings | Add-Member -NotePropertyName env -NotePropertyValue ([pscustomobject]@{}) }
         foreach ($k in $localEnv.Keys) {
             if ($settings.env.PSObject.Properties[$k]) { $settings.env.$k = $localEnv[$k] }
@@ -98,9 +130,15 @@ switch ($Use) {
         }
         Write-Settings $settings
         Add-GitExclude
-        Write-Host "Switched to LOCAL model for new Claude Code sessions in: $Repo"
-        if (-not (Test-ServerUp)) {
-            Write-Warning "No server at $BaseUrl yet. Start one: $(Join-Path $PSScriptRoot 'start-local-model.ps1')"
+        if ($Use -eq 'remote') { Write-Host "Switched to REMOTE model at $BaseUrl for new Claude Code sessions in: $Repo" }
+        else { Write-Host "Switched to LOCAL model for new Claude Code sessions in: $Repo" }
+        if (-not (Test-ServerUp $BaseUrl)) {
+            if ($Use -eq 'remote') {
+                Write-Warning ("No server answered at $BaseUrl. On the other computer, start llama-server listening on the network " +
+                    "(--host 0.0.0.0, e.g. nvidia\launch-qwen.ps1 -ListenHost 0.0.0.0) and allow port $(([uri]$BaseUrl).Port) through its firewall.")
+            } else {
+                Write-Warning "No server at $BaseUrl yet. Start one: $(Join-Path $PSScriptRoot 'start-local-model.ps1')"
+            }
         }
     }
     'claude' {
