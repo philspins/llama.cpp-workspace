@@ -59,6 +59,12 @@ param(
     # Put the projector on the GPU (faster image encoding, but ~0.6-0.9 GiB more VRAM plus its compute
     # buffer). By default it runs on the CPU so it can't push the model or a large -Ctx out of VRAM.
     [switch]$VisionOnGpu,
+    # Speculative decoding. mtp = draft tokens with the model's own multi-token-prediction layer
+    # (blk.40.nextn, part 1 of the download; no extra file). The full model then checks the drafts in
+    # one batch, so generation speeds up when drafts are accepted. Uses a little extra VRAM.
+    [ValidateSet('none', 'mtp')][string]$Spec = 'none',
+    # Most tokens drafted per step (llama.cpp default 3).
+    [int]$SpecDraftMax = 0,
     # Any other llama-server arguments.
     [string[]]$Extra = @()
 )
@@ -106,6 +112,10 @@ if ($Engram -eq 'q8') { $serverArgs += '--ple', $engramQ8 }   # replaces the IQ4
 if ($Vision -ne 'none') {
     $serverArgs += '--mmproj', $mmproj
     if (-not $VisionOnGpu) { $serverArgs += '--no-mmproj-offload' }
+}
+if ($Spec -eq 'mtp') {
+    $serverArgs += '--spec-type', 'draft-mtp'
+    if ($SpecDraftMax -gt 0) { $serverArgs += '--spec-draft-n-max', $SpecDraftMax }
 }
 if ($CpuMoeLayers -gt 0) { $serverArgs += '--n-cpu-moe', $CpuMoeLayers }
 if ($Parallel -gt 0) { $serverArgs += '-np', $Parallel }

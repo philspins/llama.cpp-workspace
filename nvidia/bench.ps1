@@ -116,7 +116,7 @@ if ($Mode -eq 'server') {
 
     $repo = Join-Path (Split-Path -Parent $PSScriptRoot) 'llama.cpp'
     $repo = Split-Path -Parent $PSScriptRoot
-    $pool = (Get-ChildItem -Path (Join-Path $repo 'tools\server'), (Join-Path $repo 'common') -Filter *.cpp -File |
+    $pool = (Get-ChildItem -Path (Join-Path $repo 'llama.cpp\tools\server'), (Join-Path $repo 'llama.cpp\common') -Filter *.cpp -File |
              Sort-Object FullName | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
     $sample = $pool.Substring(0, [Math]::Min(40000, $pool.Length))
     $charsPerToken = $sample.Length / (Invoke-Json '/tokenize' @{ content = $sample }).tokens.Count
