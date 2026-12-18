@@ -68,6 +68,8 @@ $serverArgs = @(
     '--load-mode', $LoadMode,            # dio: GPU-bound weights bypass the file cache (see above)
     '--lazy-mode', 'on',                 # embedding rows read on demand via their own mapping, in any load mode
     '--jinja',
+    # The GGUF's template with Claude Code's effort levels (medium, max, minimal) mapped to ones it accepts
+    '--chat-template-file', (Join-Path (Split-Path -Parent $PSScriptRoot) 'claude-local\qwen4-chat-template.jinja'),
     '--ctx-size', $Ctx,
     '-ctk', 'q8_0', '-ctv', 'q8_0',      # quantized KV cache (uses flash attention, -fa auto)
     '--temp', '0.7', '--top-p', '0.95', '--top-k', '20', '--repeat-penalty', '1.0',

@@ -76,6 +76,11 @@ around the first difference between consecutive prompts.
   the local model has to read before replying (Qwen4 reads ~165 tokens/s and writes ~3.5 tokens/s).
   Later turns reuse the server's prompt cache. Expect minutes per step, not seconds.
 - **Quality:** small local models are much weaker than Claude at multi-step agentic work.
+- **Reasoning effort.** Claude Code sends an effort level (`medium` by default) with each request. The Qwen4
+  template only accepts `low`, `high`, `xhigh` and `off`, and llama-server answers anything else with
+  `400 reasoning_effort "medium" is not supported`. Both `launch-qwen.ps1` scripts therefore start the
+  server with `--chat-template-file qwen4-chat-template.jinja` (this folder): the GGUF's own template plus
+  a few lines mapping `minimal`->`low`, `medium`->`high`, `max`->`xhigh`.
 - Context defaults to 32K (`-Ctx` to change). Claude Code's prompt alone needs a large share of it.
 - **The chat template comes from the model file.** With `--jinja`, llama-server formats prompts using
   the template stored inside the GGUF, and a tampered template can steer a model into issuing tool

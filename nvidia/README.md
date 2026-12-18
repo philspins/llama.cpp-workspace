@@ -25,8 +25,10 @@ To update llama.cpp, run `install-llama.ps1` again. `nvidia\bin\VERSION.txt` sho
 |---|---|
 | `common.ps1` | shared helpers: models folder, finds `llama-server.exe`, prints GPU info |
 | `install-llama.ps1` | downloads the Windows CUDA release + CUDA runtime DLLs from GitHub into `bin\` |
-| `download-models.ps1` | downloads GGUFs to `C:\models` (`$env:LLAMA_MODELS_DIR` overrides). Tags: `moe`, `small`, `dense` |
-| `launch-qwen.ps1` | serves Qwen4-35B-A3B-Unbound with the MoE experts split between VRAM and RAM |
+| `download-models.ps1` | downloads GGUFs to `C:\models` (`$env:LLAMA_MODELS_DIR` overrides). Tags: `moe`, `engram-q8`, `mmproj-q8`, `mmproj-bf16`, `small`, `dense` |
+| `launch-qwen.ps1` | serves Qwen4-35B-A3B-Unbound with the MoE experts split between VRAM and RAM. `-Engram q8` uses the Q8_0 embedding table (download tag `engram-q8`, 20.3 GiB) instead of the IQ4_NL one in part 2. `-Vision q8` loads the vision projector for image input (download tag `mmproj-q8`; on the CPU unless `-VisionOnGpu`) |
+| `bench.ps1` | tunes `launch-qwen.ps1`: `-Mode sweep` (server stopped) runs llama-bench over `-CpuMoeLayers`, `-UBatch`, `-Threads` and `-CacheType` and prints the fastest settings that fit `-ServerCtx`; `-Mode server` times real chat requests against the running server. Results in `bench-results\` |
+| `find-max-ctx.ps1` | finds the largest `-Ctx` that fits with given settings (default: the sweep's fastest) by starting the real server on port 8090 at candidate sizes and filling each context. Server stopped first |
 
 ## Tuning `launch-qwen.ps1` for 12 GB
 
@@ -34,14 +36,29 @@ The model is 26 GiB, but it is a mixture-of-experts model with only ~3B active w
 The script keeps the 10.7 GiB per-layer embedding table on the CPU (read from disk on demand) and
 splits the expert weights: the first `-CpuMoeLayers` layers stay in system RAM, the rest go to VRAM.
 
-The default `-CpuMoeLayers 20` is an estimate and has not been measured. Tune it once:
+Measured on an RTX 3080 Ti (12 GB) on 2026-12-17 with `bench.ps1` and `find-max-ctx.ps1`
+(results in `bench-results\`). Settings for Claude Code:
 
-1. Start the server and send it a long prompt.
-2. Watch `nvidia-smi` in another window.
-3. If more than ~1 GiB of VRAM is free, lower `-CpuMoeLayers` by 2-3 and repeat. If the server
-   fails to load with an out-of-memory error, raise it.
+```powershell
+.\nvidia\launch-qwen.ps1 -Ctx 180224 -CpuMoeLayers 24 -UBatch 2048 -Threads 24 -Parallel 1 -Engram q8 -Vision q8
+```
 
-A larger `-Ctx` uses more VRAM, so you may need a higher `-CpuMoeLayers` with it.
+| Setting | Finding |
+|---|---|
+| `-UBatch 2048` | reads prompts ~2.7x faster than the default 512 (~2,500 vs ~920 tokens/s), for ~1.6 GiB more VRAM |
+| `-CpuMoeLayers` | each 2 layers moved to the GPU adds ~3 tokens/s of generation (69 at 26 layers, 81 at 18) and ~0.65 GiB |
+| `-Threads 24` | fastest (8: 49, 16: 61, 24: 69 tokens/s) |
+| `-CacheType q8_0` | f16 was slower at 32K depth and needs ~2x the KV memory |
+| `-Ctx` | context costs ~16 KB of VRAM per token. Largest that leaves 512 MiB free: 176K (180,224) at 24 layers, 208K (212,992) at 26 |
+
+At 24 layers and ~144K tokens of context the server reads prompts at ~1,970 tokens/s and generates
+~62 tokens/s. Generation leans on the CPU (the experts kept in system RAM), so benchmark on an idle
+machine: `bench.ps1` warns when the CPU is busy. In NVIDIA Control Panel, set "CUDA - Sysmem Fallback
+Policy" to "Prefer No Sysmem Fallback" for `llama-server.exe` and `llama-bench.exe`, so running out of
+VRAM fails instead of silently spilling into system RAM.
+
+To re-tune (another GPU, driver or model): `.\nvidia\bench.ps1` for speed, then
+`.\nvidia\find-max-ctx.ps1 -CpuMoeLayers N` for the context size, with the server stopped.
 
 ## Notes
 
