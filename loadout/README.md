@@ -25,7 +25,7 @@ It is being built in phases. Working today:
 
 This installs the npm packages and builds the web app on first run, then serves everything at `http://127.0.0.1:8642`. Needs Node.js 22.18 or newer.
 
-By default the server only listens on `127.0.0.1` and refuses requests that do not come from its own page, because it can start programs and delete files. To reach it from another machine, set `LOADOUT_HOST=0.0.0.0` (or `start.ps1 -ListenOn 0.0.0.0`); there is no login, so use it only on a network you trust.
+`start.ps1` listens on `0.0.0.0`, so other machines on the network can reach it; there is no login, so use it only on a network you trust. For this machine only, run `start.ps1 -ListenOn 127.0.0.1`. When the server is started without the script, it listens on `127.0.0.1` unless `LOADOUT_HOST` says otherwise. Requests that do not come from its own page are refused either way, because it can start programs and delete files.
 
 ## Layout
 

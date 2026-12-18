@@ -3,19 +3,20 @@
   Starts Loadout, the local model manager, and opens it in the browser.
 .DESCRIPTION
   Installs the npm packages and builds the web app when needed, then runs the server on
-  127.0.0.1. Needs Node.js 22.18 or newer.
+  0.0.0.0 (all IPv4 addresses, no login), or the address given with -ListenOn. Needs Node.js
+  22.18 or newer.
 .EXAMPLE
   .\loadout\start.ps1
 .EXAMPLE
   .\loadout\start.ps1 -Port 9000 -NoBrowser
 .EXAMPLE
-  .\loadout\start.ps1 -ListenOn 0.0.0.0     # reachable from other machines, no login
+  .\loadout\start.ps1 -ListenOn 127.0.0.1   # this machine only
 .EXAMPLE
   .\loadout\start.ps1 -Rebuild     # after you change the web app
 #>
 param(
     [ValidateRange(1024, 65535)][int]$Port = 8642,
-    [string]$ListenOn = '127.0.0.1',
+    [string]$ListenOn = '0.0.0.0',
     [switch]$NoBrowser,
     [switch]$Rebuild
 )
