@@ -150,12 +150,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 		const {
 			q = '',
 			sort = HfSort.TRENDING,
-			limit = '40'
+			limit = '40',
+			tags = ''
 		} = request.query as Record<string, string>;
 		if (q.length > 200) throw badRequest('search text is too long');
 		if (!HF_SORTS.has(sort)) throw badRequest('unknown sort order');
+		const wanted = tags.split(',').filter(Boolean);
+		if (wanted.length > 5 || wanted.some((tag) => tag.length > 100))
+			throw badRequest('too many tags');
 		const count = Math.min(Math.max(Number.parseInt(limit, 10) || 40, 1), 100);
-		return (await hf.search(q.trim(), sort, count)).map(toSummary);
+		return (await hf.search(q.trim(), sort, count, wanted)).map(toSummary);
 	});
 
 	app.get('/api/hf/repo', async (request) => {

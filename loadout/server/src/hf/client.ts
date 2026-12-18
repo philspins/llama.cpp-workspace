@@ -74,9 +74,15 @@ export class HfClient {
 		return response;
 	}
 
-	async search(query: string, sort: string, limit: number): Promise<RawModel[]> {
+	async search(
+		query: string,
+		sort: string,
+		limit: number,
+		tags: string[] = []
+	): Promise<RawModel[]> {
 		const url = new URL(`${HF_BASE_URL}/api/models`);
-		url.searchParams.set('filter', 'gguf');
+		// repeated filters must all match
+		for (const tag of ['gguf', ...tags]) url.searchParams.append('filter', tag);
 		url.searchParams.set('sort', sort);
 		url.searchParams.set('direction', '-1');
 		url.searchParams.set('limit', String(limit));

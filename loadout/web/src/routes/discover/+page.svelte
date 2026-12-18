@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { type HfModelSummary, HfSort } from '@loadout/shared';
+	import TagList from '#lib/components/TagList.svelte';
 	import Eye from '@lucide/svelte/icons/eye';
 	import Lock from '@lucide/svelte/icons/lock';
 	import Search from '@lucide/svelte/icons/search';
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { api } from '#lib/services/api.ts';
 	import { formatAge, formatContext, formatCount, formatParams } from '#lib/utils/format.ts';
 
@@ -23,11 +25,20 @@
 	// only the answer to the latest request may show
 	let latest = 0;
 
+	// the tag filters live in the address, so chips on other pages can set them
+	const tags = $derived(
+		new URLSearchParams(page.url.hash.split('?')[1] ?? '')
+			.get('tags')
+			?.split(',')
+			.filter(Boolean)
+			.slice(0, 5) ?? []
+	);
+
 	async function search() {
 		const ticket = ++latest;
 		loading = true;
 		try {
-			const found = await api.hfSearch(query, sort);
+			const found = await api.hfSearch(query, sort, tags);
 			if (ticket !== latest) return;
 			results = found;
 			error = null;
@@ -39,7 +50,12 @@
 		}
 	}
 
-	onMount(search);
+	// runs on load and whenever the tag filters change
+	$effect(() => {
+		void tags;
+		// the search text and sort order only apply on submit
+		untrack(() => void search());
+	});
 
 	const control =
 		'rounded-lg border border-line bg-panel px-3 py-2.5 text-ink placeholder:text-faint';
@@ -78,12 +94,20 @@
 	>
 </form>
 
+{#if tags.length > 0}
+	<div class="mb-4 flex flex-wrap items-center gap-2 text-sm text-dim">
+		<span>Filtered by</span>
+		<TagList {tags} active={tags} />
+		<a href="#/discover" class="text-accent hover:underline">Clear</a>
+	</div>
+{/if}
+
 {#if error}
 	<p class="text-bad" role="alert">{error}</p>
 {:else if results === null}
 	<p class="text-dim">Loading models...</p>
 {:else if results.length === 0}
-	<p class="text-dim">No GGUF models match "{query}".</p>
+	<p class="text-dim">No GGUF models match.</p>
 {:else}
 	<div class={['overflow-x-auto rounded-xl border border-line bg-panel', loading && 'opacity-60']}>
 		<table class="w-full text-sm">
@@ -113,6 +137,7 @@
 									<Lock class="size-4 shrink-0 text-warn" aria-label="Gated: needs a token" />
 								{/if}
 							</a>
+							<div class="mt-1.5"><TagList tags={model.tags} max={4} active={tags} /></div>
 						</td>
 						<td class="px-3 py-3 text-right tabular-nums">
 							{model.parameterCount ? formatParams(model.parameterCount) : ''}

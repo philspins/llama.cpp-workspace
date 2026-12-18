@@ -47,8 +47,10 @@ export const api = {
 	library: (rescan = false) => request<Library>(`/library${rescan ? '?rescan=1' : ''}`),
 	deleteFiles: (paths: string[]) =>
 		request<DeleteResult>('/library/delete', json('POST', { paths })),
-	hfSearch: (query: string, sort: HfSort) =>
-		request<HfModelSummary[]>(`/hf/search?${new URLSearchParams({ q: query, sort })}`),
+	hfSearch: (query: string, sort: HfSort, tags: string[] = []) =>
+		request<HfModelSummary[]>(
+			`/hf/search?${new URLSearchParams({ q: query, sort, tags: tags.join(',') })}`
+		),
 	hfRepo: (id: string) => request<HfRepo>(`/hf/repo?${new URLSearchParams({ id })}`),
 	downloads: () => request<Download[]>('/downloads'),
 	startDownload: (repo: string, paths: string[]) =>

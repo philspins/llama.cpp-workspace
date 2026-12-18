@@ -31,6 +31,21 @@ function quantOrder(a: string, b: string): number {
 	return (bitDepthOf(a) ?? 99) - (bitDepthOf(b) ?? 99) || a.localeCompare(b);
 }
 
+// Hugging Face adds tags for the license, the base model, the region and the like: those have a
+// colon, and the page shows them elsewhere. A few more say nothing about one repo from another.
+const PLAIN_TAGS = new Set([
+	'gguf',
+	'text-generation',
+	'endpoints_compatible',
+	'autotrain_compatible',
+	'text-generation-inference',
+	'conversational'
+]);
+
+export function displayTags(tags: string[] | undefined): string[] {
+	return (tags ?? []).filter((tag) => !tag.includes(':') && !PLAIN_TAGS.has(tag));
+}
+
 export function toSummary(raw: RawModel): HfModelSummary {
 	const names = (raw.siblings ?? []).map((sibling) => baseName(sibling.rfilename));
 	const ggufNames = names.filter(isGgufFile);
@@ -49,6 +64,7 @@ export function toSummary(raw: RawModel): HfModelSummary {
 		gated: raw.gated !== undefined && raw.gated !== false,
 		contextLength: raw.gguf?.context_length ?? null,
 		parameterCount: raw.gguf?.total ?? null,
+		tags: displayTags(raw.tags),
 		hasVision: ggufNames.some((name) => roleByName(name) === ModelFileRole.MMPROJ),
 		quants: [...quants].sort(quantOrder),
 		minBits: bits.length > 0 ? Math.min(...bits) : null,

@@ -1,7 +1,7 @@
 import { AddonKind, type Library, ModelFileRole } from '@loadout/shared';
 import { describe, expect, it } from 'vitest';
 import { assertRepoId, resolveUrl } from '../src/hf/client.ts';
-import { addonOf, toRepo, toSummary } from '../src/hf/repo.ts';
+import { addonOf, displayTags, toRepo, toSummary } from '../src/hf/repo.ts';
 
 const emptyLibrary: Library = { roots: [], models: [], looseFiles: [], scannedAt: '' };
 
@@ -101,5 +101,21 @@ describe('addonOf', () => {
 			['model-DSpark', AddonKind.DRAFT],
 			['model', null]
 		]);
+	});
+});
+
+describe('displayTags', () => {
+	it('keeps topic tags and drops prefixed and generic ones', () => {
+		const tags = [
+			'gguf',
+			'deepseek',
+			'uncensored',
+			'text-generation',
+			'license:mit',
+			'base_model:a/b',
+			'region:us'
+		];
+		expect(displayTags(tags)).toEqual(['deepseek', 'uncensored']);
+		expect(displayTags(undefined)).toEqual([]);
 	});
 });

@@ -12,6 +12,7 @@
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Check from '@lucide/svelte/icons/check';
 	import Download from '@lucide/svelte/icons/download';
+	import TagList from '#lib/components/TagList.svelte';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import { page } from '$app/state';
 	import { api } from '#lib/services/api.ts';
@@ -139,7 +140,7 @@
 {:else if !repo}
 	<p class="text-dim">Loading the file list...</p>
 {:else}
-	<p class="mb-8 flex flex-wrap items-center gap-x-5 gap-y-1 text-dim">
+	<p class="mb-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-dim">
 		{#if repo.parameterCount}<span>{formatParams(repo.parameterCount)} parameters</span>{/if}
 		{#if repo.contextLength}<span>{formatContext(repo.contextLength)} context</span>{/if}
 		{#if repo.license}<span>{repo.license}</span>{/if}
@@ -155,6 +156,7 @@
 			<ExternalLink class="size-3.5" aria-hidden="true" />
 		</a>
 	</p>
+	<div class="mb-8"><TagList tags={repo.tags} /></div>
 
 	{#if best}
 		<div

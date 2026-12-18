@@ -176,6 +176,8 @@ export interface HfModelSummary {
 	contextLength: number | null;
 	parameterCount: number | null;
 	hasVision: boolean;
+	// the repo's own tags, without the ones every repo has
+	tags: string[];
 	// quant labels found in the file names, smallest first
 	quants: string[];
 	// lowest and highest bit depth among them
