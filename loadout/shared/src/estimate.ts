@@ -1,4 +1,12 @@
-import type { BenchResult, EngineId, HardwareInfo, LocalModel, ParamValues } from './index.ts';
+import {
+	type BenchResult,
+	type EngineId,
+	type HardwareInfo,
+	type LocalModel,
+	type ModelFile,
+	ModelFileRole,
+	type ParamValues
+} from './index.ts';
 
 export const FitLevel = {
 	GPU: 'gpu',
@@ -53,6 +61,8 @@ export interface MemoryEstimate {
 	overheadBytes: number;
 	gpuBytes: number;
 	ramBytes: number;
+	// a lookup table the engine reads from disk when needed, so it is not held in memory
+	diskBytes: number;
 	capacity: Capacity;
 	fit: FitLevel;
 }
@@ -104,17 +114,34 @@ export function contextBytes(model: LocalModel, params: ParamValues): number {
 	);
 }
 
-// Where the model would sit in memory with these launch parameters. sidecarBytes: extra files loaded with it.
+const sizeOf = (files: ModelFile[], role: ModelFileRole) =>
+	files.filter((file) => file.role === role).reduce((sum, file) => sum + file.sizeBytes, 0);
+
+// Where the model would sit in memory with these launch parameters. sidecars: the extra files loaded with it.
 export function estimateMemory(
 	model: LocalModel,
 	params: ParamValues,
 	hardware: HardwareInfo,
-	sidecarBytes = 0
+	sidecars: ModelFile[] = []
 ): MemoryEstimate {
 	const capacity = capacityOf(hardware);
 	const layers = model.metadata?.blockCount ?? 32;
-	const weights = model.sizeBytes + sidecarBytes;
 	const context = contextBytes(model, params);
+
+	// A lookup table (the per-layer embedding) is read a few rows per token. An engram file replaces
+	// the one stored in the weights; either way it stays off the GPU when it is set to the CPU.
+	const engramBytes = sizeOf(sidecars, ModelFileRole.ENGRAM);
+	const storedTable = model.metadata?.lookupTableBytes ?? 0;
+	const tableOnCpu = engramBytes > 0 || params.perLayerEmbedding === 'cpu';
+	const tableBytes = engramBytes > 0 ? engramBytes : tableOnCpu ? storedTable : 0;
+	const lazy = params.lazyMode === 'on';
+	const tableDiskBytes = lazy ? tableBytes : 0;
+	const tableRamBytes = lazy ? 0 : tableBytes;
+	const mmprojBytes = sizeOf(sidecars, ModelFileRole.MMPROJ);
+	const mmprojOnCpu = params.mmprojDevice === 'cpu';
+	const weights =
+		model.sizeBytes - (tableOnCpu ? storedTable : 0) + (mmprojOnCpu ? 0 : mmprojBytes);
+	const otherRamBytes = tableRamBytes + (mmprojOnCpu ? mmprojBytes : 0);
 
 	const gpuLayers = num(params.gpuLayers);
 	// no value: the engine puts as much on the GPU as fits
@@ -129,18 +156,20 @@ export function estimateMemory(
 	const gpuWeights = weights * share * (1 - (EXPERT_SHARE * cpuExpertLayers) / layers);
 
 	const gpuBytes = share > 0 ? gpuWeights + context * share + GPU_OVERHEAD_BYTES : 0;
-	const ramBytes = weights - gpuWeights + context * (1 - share) + RAM_OVERHEAD_BYTES;
+	const ramBytes =
+		weights - gpuWeights + otherRamBytes + context * (1 - share) + RAM_OVERHEAD_BYTES;
 	const fits = capacity.sharedMemory
 		? gpuBytes <= capacity.gpuBytes && gpuBytes + ramBytes <= capacity.ramBytes
 		: gpuBytes <= capacity.gpuBytes && ramBytes <= capacity.ramBytes;
 	const allOnGpu = share >= 1 && cpuExpertLayers === 0;
 	return {
 		context: contextOf(model, params),
-		weightsBytes: weights,
+		weightsBytes: weights + tableBytes + (mmprojOnCpu ? mmprojBytes : 0),
 		contextBytes: context,
 		overheadBytes: (share > 0 ? GPU_OVERHEAD_BYTES : 0) + RAM_OVERHEAD_BYTES,
 		gpuBytes,
 		ramBytes,
+		diskBytes: tableDiskBytes,
 		capacity,
 		fit: !fits ? FitLevel.NONE : allOnGpu ? FitLevel.GPU : FitLevel.SPLIT
 	};

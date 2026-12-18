@@ -9,6 +9,8 @@ import {
 	GpuVendor,
 	type HardwareInfo,
 	type LocalModel,
+	type ModelFile,
+	ModelFileRole,
 	ModelSource,
 	recommendParams,
 	SpeedBasis
@@ -66,6 +68,7 @@ const model = (sizeGib: number, expertCount: number | null = null, id = 'm'): Lo
 		valueLength: null,
 		fullAttentionInterval: null,
 		expertCount,
+		lookupTableBytes: 0,
 		hasChatTemplate: true,
 		baseModel: null,
 		license: null
@@ -224,5 +227,56 @@ describe('llama.cpp tuneStages', () => {
 		expect(stages[2].values).toEqual([4, 8, 16]);
 		const dense = tuneStages({ model: model(20), hardware, params: { ctx: 8192, gpuLayers: 20 } });
 		expect(dense[0]).toMatchObject({ key: 'gpuLayers', values: [16, 18, 20, 22] });
+	});
+});
+
+describe('lookup table and projector placement', () => {
+	const file = (role: ModelFileRole, gib: number): ModelFile => ({
+		path: `C:\\models\\${role}`,
+		name: role,
+		sizeBytes: gib * GIB,
+		role,
+		quant: null
+	});
+	const withTable = (): LocalModel => {
+		const item = model(28, 256);
+		item.metadata!.lookupTableBytes = 11 * GIB;
+		return item;
+	};
+	const hardware = machine(12);
+	const params = { ctx: 8192, gpuLayers: 99, cpuMoeLayers: 24 };
+
+	it('does not count an engram file read from disk against memory', () => {
+		const engram = file(ModelFileRole.ENGRAM, 21);
+		const plain = estimateMemory(withTable(), params, hardware);
+		const lazy = estimateMemory(
+			withTable(),
+			{ ...params, lazyMode: 'on', perLayerEmbedding: 'cpu' },
+			hardware,
+			[engram]
+		);
+		expect(lazy.diskBytes).toBe(21 * GIB);
+		// the stored table is replaced by the engram file, which stays out of memory
+		expect(lazy.gpuBytes).toBeLessThan(plain.gpuBytes);
+		expect(lazy.ramBytes).toBeLessThan(plain.ramBytes);
+	});
+
+	it('holds the engram file in system memory when it is not loaded lazily', () => {
+		const engram = file(ModelFileRole.ENGRAM, 21);
+		const eager = estimateMemory(withTable(), { ...params, perLayerEmbedding: 'cpu' }, hardware, [
+			engram
+		]);
+		expect(eager.diskBytes).toBe(0);
+		expect(eager.ramBytes).toBeGreaterThan(21 * GIB);
+	});
+
+	it('keeps the vision projector off the GPU when it runs on the CPU', () => {
+		const projector = file(ModelFileRole.MMPROJ, 1);
+		const onGpu = estimateMemory(model(10), { gpuLayers: 99 }, hardware, [projector]);
+		const onCpu = estimateMemory(model(10), { gpuLayers: 99, mmprojDevice: 'cpu' }, hardware, [
+			projector
+		]);
+		expect(onCpu.gpuBytes).toBeLessThan(onGpu.gpuBytes);
+		expect(onCpu.ramBytes).toBeGreaterThan(onGpu.ramBytes);
 	});
 });

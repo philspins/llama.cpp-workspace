@@ -91,10 +91,8 @@
 		Object.fromEntries((engine?.params ?? []).map((spec) => [spec.key, spec.default]))
 	);
 	const profiles = $derived(engine ? profilesStore.of(modelId, engine.id) : []);
-	const sidecarBytes = $derived(
-		(model?.sidecars ?? [])
-			.filter((file) => sidecarPaths.includes(file.path))
-			.reduce((sum, file) => sum + file.sizeBytes, 0)
+	const chosenSidecars = $derived(
+		(model?.sidecars ?? []).filter((file) => sidecarPaths.includes(file.path))
 	);
 
 	// Fills the form; settings the source does not name fall back to the engine defaults.
@@ -405,7 +403,7 @@
 				</label>
 			</fieldset>
 			{#if model}
-				<EstimatePanel {model} engine={engine.id} {params} {sidecarBytes} />
+				<EstimatePanel {model} engine={engine.id} {params} sidecars={chosenSidecars} />
 			{/if}
 		{/if}
 

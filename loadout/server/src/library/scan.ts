@@ -171,6 +171,11 @@ export async function buildLibrary(
 		const first = group[0];
 		const parsed = parseFileName(first.name);
 		const summary = await read(first);
+		// the table may sit in a later shard
+		const lookupTableBytes = (await Promise.all(group.map((file) => read(file)))).reduce(
+			(sum, item) => sum + (item?.lookupBytes ?? 0),
+			0
+		);
 		if (summary?.type === 'mmproj') {
 			for (const file of group) {
 				sidecars.push({ file, role: ModelFileRole.MMPROJ, baseModel: summary.metadata.baseModel });
@@ -192,7 +197,7 @@ export async function buildLibrary(
 			// the first shard holds the metadata, so it must be shard 1
 			complete: group.length === expected && (parsed.shard?.index ?? 1) === 1,
 			modifiedAt: new Date(Math.max(...group.map((file) => file.mtimeMs))).toISOString(),
-			metadata: summary?.metadata ?? null
+			metadata: summary ? { ...summary.metadata, lookupTableBytes } : null
 		});
 	}
 

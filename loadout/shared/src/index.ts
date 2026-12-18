@@ -108,6 +108,8 @@ export interface ModelMetadata {
 	// hybrid models: only every Nth layer has attention, and so a KV cache
 	fullAttentionInterval: number | null;
 	expertCount: number | null;
+	// bytes of the per-layer embedding table inside the weight files (a lookup table read a few rows at a time)
+	lookupTableBytes: number;
 	hasChatTemplate: boolean;
 	baseModel: string | null;
 	license: string | null;

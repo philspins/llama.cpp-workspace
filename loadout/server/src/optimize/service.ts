@@ -68,7 +68,8 @@ export class OptimizeService {
 		const stages = adapter.tuneStages({
 			model,
 			hardware: await this.deps.getHardware(),
-			params: launch.params
+			params: launch.params,
+			sidecars: launch.sidecars
 		});
 
 		const baseContext = typeof launch.params.ctx === 'number' ? launch.params.ctx : null;

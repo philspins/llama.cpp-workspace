@@ -267,13 +267,13 @@ const UBATCH_SIZES = [512, 1024, 2048];
 // steps tried on each side of the starting number of layers
 const LAYER_STEPS = [-4, -2, 0, 2];
 
-export function tuneStages({ model, hardware, params }: TuneInput): TuneStage[] {
+export function tuneStages({ model, hardware, params, sidecars }: TuneInput): TuneStage[] {
 	const stages: TuneStage[] = [];
 	const layers = model.metadata?.blockCount ?? 32;
 	const around = (center: number): ParamValue[] => [
 		...new Set(LAYER_STEPS.map((step) => Math.min(Math.max(center + step, 0), layers)))
 	];
-	const split = estimateMemory(model, params, hardware).fit !== FitLevel.GPU;
+	const split = estimateMemory(model, params, hardware, sidecars).fit !== FitLevel.GPU;
 	if (split) {
 		// how much stays in VRAM is the biggest trade between speed and memory
 		const recommended = recommendParams(model, hardware);

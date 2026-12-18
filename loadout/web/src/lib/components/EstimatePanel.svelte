@@ -5,6 +5,7 @@
 		estimateSpeed,
 		FitLevel,
 		type LocalModel,
+		type ModelFile,
 		type ParamValues,
 		SpeedBasis
 	} from '@loadout/shared';
@@ -19,11 +20,16 @@
 		model,
 		engine,
 		params,
-		sidecarBytes = 0
-	}: { model: LocalModel; engine: EngineId; params: ParamValues; sidecarBytes?: number } = $props();
+		sidecars = []
+	}: {
+		model: LocalModel;
+		engine: EngineId;
+		params: ParamValues;
+		sidecars?: ModelFile[];
+	} = $props();
 
 	const memory = $derived(
-		hardwareStore.info ? estimateMemory(model, params, hardwareStore.info, sidecarBytes) : null
+		hardwareStore.info ? estimateMemory(model, params, hardwareStore.info, sidecars) : null
 	);
 	const speed = $derived(
 		estimateSpeed(
@@ -77,7 +83,7 @@
 			<p class="text-sm text-dim">
 				Estimate for {formatContext(memory.context)} context: {formatBytes(memory.weightsBytes)} weights,
 				{formatBytes(memory.contextBytes)} context cache, {formatBytes(memory.overheadBytes)} working
-				memory
+				memory{#if memory.diskBytes > 0}, {formatBytes(memory.diskBytes)} read from disk as needed{/if}
 			</p>
 		</div>
 		<div class="grid gap-x-8 gap-y-4 md:grid-cols-2">

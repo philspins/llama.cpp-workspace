@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LibraryService } from '../src/library/library.ts';
-import type { GgufSummary } from '../src/library/metadata.ts';
+import { type GgufSummary, lookupBytesOf } from '../src/library/metadata.ts';
 import { hfCacheDir, isInside } from '../src/library/roots.ts';
 import { buildLibrary, type FoundFile, walk } from '../src/library/scan.ts';
 
@@ -25,6 +25,7 @@ function touch(relative: string, bytes = 4): string {
 }
 
 const summary = (type: string, baseModel: string | null = null): GgufSummary => ({
+	lookupBytes: 0,
 	type,
 	metadata: {
 		architecture: 'test',
@@ -38,6 +39,7 @@ const summary = (type: string, baseModel: string | null = null): GgufSummary => 
 		valueLength: null,
 		fullAttentionInterval: null,
 		expertCount: null,
+		lookupTableBytes: 0,
 		hasChatTemplate: true,
 		baseModel,
 		license: null
@@ -145,5 +147,18 @@ describe('roots', () => {
 		expect(isInside('C:\\models', 'C:\\models')).toBe(false);
 		expect(isInside('C:\\models', 'C:\\models2\\a.gguf')).toBe(false);
 		expect(isInside('C:\\models', 'C:\\models\\..\\a.gguf')).toBe(false);
+	});
+});
+
+describe('lookupBytesOf', () => {
+	it('sums the per-layer embedding tensors from the gaps between offsets', () => {
+		const tensors = [
+			{ name: 'blk.0.attn_q.weight', offset: 0n },
+			{ name: 'per_layer_token_embd.weight', offset: 100n },
+			{ name: 'output.weight', offset: 700n }
+		];
+		expect(lookupBytesOf(tensors, 1000)).toBe(600);
+		expect(lookupBytesOf([{ name: 'per_layer_token_embd.weight', offset: 40n }], 1000)).toBe(960);
+		expect(lookupBytesOf([{ name: 'output.weight', offset: 0n }], 1000)).toBe(0);
 	});
 });

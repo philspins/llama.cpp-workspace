@@ -59,6 +59,8 @@ export interface TuneInput {
 	hardware: HardwareInfo;
 	// the starting point of the search
 	params: ParamValues;
+	// the files loaded with the model
+	sidecars?: ModelFile[];
 }
 
 export interface BenchSizes {
