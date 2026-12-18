@@ -106,7 +106,7 @@ function Stop-TestServer($Wrapper) {
 $script:tokens = $null
 function Get-PromptTokens([int]$Count) {
     if (-not $script:tokens -or $script:tokens.Count -lt $Count) {
-        $repo = Split-Path -Parent $PSScriptRoot
+        $repo = Join-Path (Split-Path -Parent $PSScriptRoot) 'llama.cpp'
         $files = Get-ChildItem -Path (Join-Path $repo 'src'), (Join-Path $repo 'common'), (Join-Path $repo 'tools'), (Join-Path $repo 'ggml\src') -Include *.cpp, *.h -File -Recurse |
                  Sort-Object FullName
         $list = New-Object System.Collections.Generic.List[int]

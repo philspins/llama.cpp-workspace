@@ -114,7 +114,7 @@ if ($Mode -eq 'server') {
         Invoke-RestMethod -Uri "$Server$Path" -Method Post -ContentType 'application/json; charset=utf-8' -Body $bytes -TimeoutSec $TimeoutSec
     }
 
-    # Realistic text: this repo's C++ sources. Sized with the server's tokenizer.
+    $repo = Join-Path (Split-Path -Parent $PSScriptRoot) 'llama.cpp'
     $repo = Split-Path -Parent $PSScriptRoot
     $pool = (Get-ChildItem -Path (Join-Path $repo 'tools\server'), (Join-Path $repo 'common') -Filter *.cpp -File |
              Sort-Object FullName | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
