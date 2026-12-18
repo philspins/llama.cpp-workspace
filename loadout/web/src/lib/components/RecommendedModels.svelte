@@ -36,7 +36,7 @@
 	function tilesOf(repo: HfRepo): Tile[] {
 		const floor = median(repo.variants.map((variant) => variant.sizeBytes)) * HELPER_SHARE;
 		const usable = repo.variants
-			.filter((variant) => variant.sizeBytes >= floor)
+			.filter((variant) => variant.addon === null && variant.sizeBytes >= floor)
 			.map((variant) => ({ variant, fit: fitOf(variant.sizeBytes, hardware) }))
 			.filter((item) => item.fit !== FitLevel.NONE)
 			// a repo can hold the same quantization twice, in an older folder

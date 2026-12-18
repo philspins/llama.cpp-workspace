@@ -1,7 +1,7 @@
-import { type Library, ModelFileRole } from '@loadout/shared';
+import { AddonKind, type Library, ModelFileRole } from '@loadout/shared';
 import { describe, expect, it } from 'vitest';
 import { assertRepoId, resolveUrl } from '../src/hf/client.ts';
-import { toRepo, toSummary } from '../src/hf/repo.ts';
+import { addonOf, toRepo, toSummary } from '../src/hf/repo.ts';
 
 const emptyLibrary: Library = { roots: [], models: [], looseFiles: [], scannedAt: '' };
 
@@ -74,5 +74,32 @@ describe('client helpers', () => {
 		expect(resolveUrl('org/name', 'sub dir/a#b.gguf')).toBe(
 			'https://huggingface.co/org/name/resolve/main/sub%20dir/a%23b.gguf'
 		);
+	});
+});
+
+describe('addonOf', () => {
+	it('tells adapters and draft models from models', () => {
+		expect(addonOf('DeepSeek-V4.1-Flash-1214-Uncensored-LoRA.gguf')).toBe(AddonKind.ADAPTER);
+		expect(addonOf('lora/model-adapter.gguf')).toBe(AddonKind.ADAPTER);
+		expect(addonOf('DeepSeek-V4.1-Flash-1214-DSpark.gguf')).toBe(AddonKind.DRAFT);
+		expect(addonOf('dspark-DeepSeek-V4.1-Flash-1214-Q8_0.gguf')).toBe(AddonKind.DRAFT);
+		expect(addonOf('MTP/mtp-Qwen3.8-27B-Q4_0.gguf')).toBe(AddonKind.DRAFT);
+		expect(addonOf('Qwen3.8-27B-UD-Q4_K_XL.gguf')).toBeNull();
+		expect(addonOf('Aurora-Floral-7B-Q4_K_M.gguf')).toBeNull();
+	});
+
+	it('marks add-on variants in a repo', () => {
+		const repo = toRepo(
+			{ id: 'org/model-GGUF' },
+			[
+				{ type: 'file', path: 'model-Q8_0.gguf', lfs: { oid: 'a', size: 50 } },
+				{ type: 'file', path: 'model-DSpark.gguf', lfs: { oid: 'b', size: 5 } }
+			],
+			emptyLibrary
+		);
+		expect(repo.variants.map((v) => [v.name, v.addon])).toEqual([
+			['model-DSpark', AddonKind.DRAFT],
+			['model', null]
+		]);
 	});
 });

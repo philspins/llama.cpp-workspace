@@ -191,6 +191,15 @@ export interface HfFile {
 	local: boolean;
 }
 
+// Files that come with a model but do not run on their own.
+export const AddonKind = {
+	// a small set of weight edits applied on top of a model
+	ADAPTER: 'adapter',
+	// a small model that guesses tokens ahead for speculative decoding
+	DRAFT: 'draft'
+} as const;
+export type AddonKind = (typeof AddonKind)[keyof typeof AddonKind];
+
 export interface HfVariant {
 	// stable within one repo
 	key: string;
@@ -200,6 +209,8 @@ export interface HfVariant {
 	files: HfFile[];
 	sizeBytes: number;
 	local: boolean;
+	// set when the files are an add-on to a model, not a model
+	addon: AddonKind | null;
 }
 
 export interface HfSidecar {

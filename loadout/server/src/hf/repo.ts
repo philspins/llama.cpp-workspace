@@ -1,4 +1,5 @@
 import {
+	AddonKind,
 	type HfFile,
 	type HfModelSummary,
 	type HfRepo,
@@ -12,6 +13,16 @@ import { roleByName } from '../library/scan.ts';
 import type { RawModel, RawTreeEntry } from './client.ts';
 
 const baseName = (filePath: string) => filePath.slice(filePath.lastIndexOf('/') + 1);
+
+const ADAPTER_NAME = /(^|[-_./ ])(lora|adapter)([-_./ ]|$)/i;
+const DRAFT_NAME = /(^|[-_./ ])(dspark|dflash|drafter?|mtp|eagle3?)([-_./ ]|$)/i;
+
+// Adapters and draft models sit in the same repos as the models they go with.
+export function addonOf(filePath: string): AddonKind | null {
+	if (ADAPTER_NAME.test(filePath)) return AddonKind.ADAPTER;
+	if (DRAFT_NAME.test(filePath)) return AddonKind.DRAFT;
+	return null;
+}
 
 const asList = (value: string | string[] | undefined): string[] =>
 	value === undefined ? [] : Array.isArray(value) ? value : [value];
@@ -93,7 +104,8 @@ export function toRepo(raw: RawModel, tree: RawTreeEntry[], library: Library): H
 				bitDepth: bitDepthOf(parsed.quant),
 				files: [file],
 				sizeBytes,
-				local: file.local
+				local: file.local,
+				addon: addonOf(entry.path)
 			});
 		}
 	}

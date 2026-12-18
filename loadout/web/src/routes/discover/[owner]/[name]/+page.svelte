@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		AddonKind,
 		DownloadStatus,
 		FitLevel,
 		fitOf,
@@ -64,6 +65,19 @@
 		[FitLevel.SPLIT]: 'text-warn',
 		[FitLevel.NONE]: 'text-bad'
 	};
+
+	const ADDON_TEXT: Record<AddonKind, { label: string; help: string }> = {
+		[AddonKind.ADAPTER]: {
+			label: 'LoRA adapter',
+			help: 'Weight edits applied on top of a model. A build that already has them merged in does not need it, and loading both applies the edit twice.'
+		},
+		[AddonKind.DRAFT]: {
+			label: 'Draft model',
+			help: 'Speeds up generation by guessing tokens ahead for the main model to check. The answers stay the same.'
+		}
+	};
+	const models = $derived((repo?.variants ?? []).filter((variant) => variant.addon === null));
+	const addons = $derived((repo?.variants ?? []).filter((variant) => variant.addon !== null));
 
 	const sidecarGroups = $derived(
 		[
@@ -132,7 +146,7 @@
 	</p>
 
 	<h2 class="mb-3 text-xl">Quantizations</h2>
-	{#if repo.variants.length === 0}
+	{#if models.length === 0}
 		<p class="text-dim">This repo has no GGUF model files.</p>
 	{:else}
 		<div class="overflow-x-auto rounded-xl border border-line bg-panel">
@@ -151,7 +165,7 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each repo.variants as variant (variant.key)}
+					{#each models as variant (variant.key)}
 						{@const fit = hardwareStore.info ? fitOf(variant.sizeBytes, hardwareStore.info) : null}
 						<tr class="border-t border-line/60">
 							<td class="px-5 py-3">
@@ -174,6 +188,32 @@
 				</tbody>
 			</table>
 		</div>
+	{/if}
+
+	{#if addons.length > 0}
+		<h2 class="mt-8 mb-1 text-xl">Add-ons</h2>
+		<p class="mb-3 text-sm text-dim">
+			Optional files that go with a model. They do not run on their own.
+		</p>
+		<ul class="rounded-xl border border-line bg-panel text-sm">
+			{#each addons as variant (variant.key)}
+				{@const text = ADDON_TEXT[variant.addon as AddonKind]}
+				<li
+					class="flex items-center justify-between gap-4 border-b border-line/60 px-5 py-3 last:border-b-0"
+				>
+					<div class="min-w-0">
+						<p>
+							<span class="font-mono break-all">{variant.quant ?? variant.name}</span>
+							<span class="ml-2 rounded-full bg-raised px-2 py-0.5 text-xs text-dim"
+								>{text.label}</span
+							>
+						</p>
+						<p class="mt-1 text-dim">{text.help}</p>
+					</div>
+					<span class="shrink-0">{@render action(variant.files, variant.sizeBytes)}</span>
+				</li>
+			{/each}
+		</ul>
 	{/if}
 
 	{#each sidecarGroups as group (group.role)}
