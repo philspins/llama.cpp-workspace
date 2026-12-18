@@ -52,34 +52,6 @@ export interface EngineAdapter {
 	nativeBench?: NativeBench;
 	// settings worth trying for this model on this machine, in the order to try them
 	tuneStages?(input: TuneInput): TuneStage[];
-	// the program and arguments that run this engine's command line; default: serverExe in the install folder
-	command?(installDir: string, args: string[]): { exe: string; args: string[] };
-	// environment that keeps an install made by this app out of the user's profile
-	env?(stateDir: string): Record<string, string>;
-	// set when the start command returns and leaves the server running by itself
-	detached?: DetachedServer;
-	// why this engine cannot run on this machine, or null
-	unavailable?(hardware: HardwareInfo): string | null;
-	// why this engine cannot run the model, or null. exec runs the engine's command line.
-	supports?(model: LocalModel, exec: EngineExec): Promise<string | null>;
-	// how to get the engine when it cannot be installed from here
-	installHint?: string;
-	// extra environment for the server and for the commands that talk to it
-	launchEnv?(port: number): Record<string, string>;
-	// runs once the server answers, before it counts as running: e.g. loads the model
-	prepare?(input: LaunchInput, exec: EngineExec): Promise<void>;
-}
-
-export type EngineExec = (
-	args: string[],
-	timeoutMs?: number
-) => Promise<{ code: number; stdout: string; stderr: string }>;
-
-export interface DetachedServer {
-	// arguments that stop the server
-	stopArgs: string[];
-	// reads what the start command printed: the reason it did not start a server, or null
-	problem(stdout: string): string | null;
 }
 
 export interface TuneInput {

@@ -198,7 +198,9 @@ describe('estimateSpeed', () => {
 		expect(
 			estimateSpeed(target, EngineId.LLAMA_CPP, { gpuLayers: 10 }, results, models)
 		).toBeNull();
-		expect(estimateSpeed(target, EngineId.STRATA, { gpuLayers: 99 }, results, models)).toBeNull();
+		expect(
+			estimateSpeed(target, 'other-engine' as EngineId, { gpuLayers: 99 }, results, models)
+		).toBeNull();
 	});
 });
 

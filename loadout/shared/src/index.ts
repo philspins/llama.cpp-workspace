@@ -241,9 +241,7 @@ export interface DownloadRequest {
 }
 
 export const EngineId = {
-	LLAMA_CPP: 'llama.cpp',
-	STRATA: 'strata',
-	MAGNITUDE: 'magnitude'
+	LLAMA_CPP: 'llama.cpp'
 } as const;
 export type EngineId = (typeof EngineId)[keyof typeof EngineId];
 
@@ -300,14 +298,7 @@ export interface EngineInfo {
 	params: ParamSpec[];
 	// has its own benchmark tool
 	nativeBench: boolean;
-	// why this engine cannot run on this machine; null when it can
-	unavailable: string | null;
-	// how to get the engine when Loadout cannot install it
-	installHint: string | null;
 }
-
-// Per engine install id: why it cannot run a given model, or null when it can.
-export type EngineSupport = Record<string, string | null>;
 
 export interface EngineInstallRequest {
 	version: string;

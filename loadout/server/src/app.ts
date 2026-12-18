@@ -8,9 +8,6 @@ import { BenchStore } from './bench/store.ts';
 import { type Config, WEB_DIST } from './config.ts';
 import { DownloadManager } from './downloads/manager.ts';
 import { llamaCppAdapter } from './engines/llamacpp.ts';
-import { magnitudeAdapter } from './engines/magnitude.ts';
-import { strataAdapter } from './engines/strata.ts';
-import type { EngineAdapter } from './engines/adapter.ts';
 import { EngineService } from './engines/service.ts';
 import { EventBus } from './events.ts';
 import { assertRepoId, HfClient } from './hf/client.ts';
@@ -34,7 +31,6 @@ export interface AppDeps {
 	detect?: (modelDirs: string[]) => Promise<HardwareInfo>;
 	library?: LibraryService;
 	hf?: HfClient;
-	adapters?: EngineAdapter[];
 }
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
@@ -59,7 +55,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 	const jobs = new JobTracker(bus);
 	const engines: EngineService = new EngineService({
 		dataDir: config.dataDir,
-		adapters: deps.adapters ?? [llamaCppAdapter, strataAdapter, magnitudeAdapter],
+		adapters: [llamaCppAdapter],
 		getExtraDirs: () => settings.engineDirs,
 		getHardware: () => getHardware(false),
 		jobs,
@@ -203,12 +199,6 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 	const idParam = (request: { params: unknown }) => (request.params as { id: string }).id;
 
 	app.get('/api/engines', async () => engines.list());
-	app.get('/api/engines/support', async (request) => {
-		const { modelId } = request.query as { modelId?: string };
-		const model = (await library.get()).models.find((item) => item.id === modelId);
-		if (!model) throw new HttpError(404, 'that model is no longer in the library');
-		return engines.support(model);
-	});
 	app.get('/api/engines/:id/releases', async (request) => engines.releases(idParam(request)));
 	app.post('/api/engines/:id/install', async (request) =>
 		engines.install(idParam(request), request.body)

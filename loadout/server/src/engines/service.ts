@@ -4,10 +4,8 @@ import type {
 	EngineInstall,
 	EngineInstallRequest,
 	EngineRelease,
-	EngineSupport,
 	HardwareInfo,
-	Job,
-	LocalModel
+	Job
 } from '@loadout/shared';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
@@ -15,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { badRequest, HttpError } from '../errors.ts';
 import type { EventBus } from '../events.ts';
-import { execute, run } from '../exec.ts';
+import { run } from '../exec.ts';
 import type { JobHandle, JobTracker } from '../jobs.ts';
 import { isInside } from '../library/roots.ts';
 import type { AdapterAsset, AdapterRelease, EngineAdapter, ReleaseFile } from './adapter.ts';
@@ -88,79 +86,10 @@ export class EngineService {
 	private readonly root: string;
 	private readonly versions = new Map<string, string>();
 	private readonly releaseCache = new Map<EngineId, { at: number; releases: AdapterRelease[] }>();
-	private readonly supportCache = new Map<string, Promise<string | null>>();
 
 	constructor(deps: EngineServiceDeps) {
 		this.deps = deps;
 		this.root = path.join(deps.dataDir, 'engines');
-	}
-
-	// Where an engine installed by this app keeps its own settings and state.
-	private stateDir(adapter: EngineAdapter): string {
-		return path.join(this.deps.dataDir, 'engine-state', adapter.id);
-	}
-
-	// The environment for an engine's processes. A user's own install keeps using the user's profile.
-	envOf(adapter: EngineAdapter, install: EngineInstall): NodeJS.ProcessEnv {
-		const env = this.deps.env ?? process.env;
-		if (!adapter.env || !install.managed) return env;
-		const stateDir = this.stateDir(adapter);
-		fs.mkdirSync(stateDir, { recursive: true });
-		return { ...env, ...adapter.env(stateDir) };
-	}
-
-	commandOf(adapter: EngineAdapter, install: EngineInstall, args: string[]) {
-		return (
-			adapter.command?.(install.dir, args) ?? {
-				exe: path.join(install.dir, adapter.serverExe),
-				args
-			}
-		);
-	}
-
-	// Runs the engine's command line and returns what it printed.
-	exec(
-		adapter: EngineAdapter,
-		install: EngineInstall,
-		args: string[],
-		timeoutMs = 60000,
-		extraEnv: Record<string, string> = {}
-	) {
-		const command = this.commandOf(adapter, install, args);
-		return execute(command.exe, command.args, {
-			timeoutMs,
-			env: { ...this.envOf(adapter, install), ...extraEnv },
-			cwd: install.dir
-		});
-	}
-
-	// Why an install cannot run a model, or null. Asking an engine can take seconds, so answers are kept.
-	async supportOf(
-		adapter: EngineAdapter,
-		install: EngineInstall,
-		model: LocalModel
-	): Promise<string | null> {
-		const unavailable = adapter.unavailable?.(await this.deps.getHardware()) ?? null;
-		if (unavailable !== null || !adapter.supports) return unavailable;
-		const key = `${install.id}|${model.id}|${model.sizeBytes}|${model.modifiedAt}`;
-		let pending = this.supportCache.get(key);
-		if (!pending) {
-			pending = adapter
-				.supports(model, (args, timeoutMs) => this.exec(adapter, install, args, timeoutMs))
-				.catch((error: Error) => `${adapter.name} could not check this model: ${error.message}`);
-			this.supportCache.set(key, pending);
-		}
-		return pending;
-	}
-
-	async support(model: LocalModel): Promise<EngineSupport> {
-		const result: EngineSupport = {};
-		for (const adapter of this.deps.adapters) {
-			for (const install of await this.installsOf(adapter)) {
-				result[install.id] = await this.supportOf(adapter, install, model);
-			}
-		}
-		return result;
 	}
 
 	adapter(id: string): EngineAdapter {
@@ -170,16 +99,13 @@ export class EngineService {
 	}
 
 	async list(): Promise<EngineInfo[]> {
-		const hardware = await this.deps.getHardware();
 		return Promise.all(
 			this.deps.adapters.map(async (adapter) => ({
 				id: adapter.id,
 				name: adapter.name,
 				installs: await this.installsOf(adapter),
 				params: adapter.params,
-				nativeBench: adapter.nativeBench !== undefined,
-				unavailable: adapter.unavailable?.(hardware) ?? null,
-				installHint: adapter.installHint ?? null
+				nativeBench: adapter.nativeBench !== undefined
 			}))
 		);
 	}

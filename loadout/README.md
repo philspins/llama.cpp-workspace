@@ -16,10 +16,6 @@ It is being built in phases. Working today:
 - Recommended settings per model, saved launch profiles, and a model page with its quantizations, profiles and benchmarks
 - Tune: tries the settings that matter for the model on this machine (how much stays on the GPU, micro-batch size, CPU threads, optionally the largest context), benchmarks each and saves the fastest as the "Tuned" profile
 - Recommended for this machine: trending Hugging Face models with the quantizations that suit it
-- Strata: installed from its GitHub releases (checked against the published SHA-256) with its settings and state kept in `data\engine-state`, not in your user profile. Strata runs only the model builds it knows, so Loadout asks it about each model and says why when it refuses one. Starting and stopping a model with it follows Strata's documented commands but has not been run against a model it accepts
-- Magnitude: found when its own installer has put it on the machine (Loadout cannot install it). Loadout starts its server, tells Magnitude to watch the model's folder (this adds that folder to Magnitude's own settings in your profile), sets the context size and loads the model. Magnitude only runs the model families it supports
-
-An engine that cannot run on this machine, or cannot run the chosen model, is shown with the reason and cannot be launched.
 
 ## Run it
 

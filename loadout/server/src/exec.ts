@@ -24,38 +24,6 @@ export function run(
 	});
 }
 
-export interface ExecuteOptions {
-	timeoutMs?: number;
-	env?: NodeJS.ProcessEnv;
-	cwd?: string;
-}
-
-// Like run, but a nonzero exit code is a result, not an error.
-export function execute(
-	exe: string,
-	args: string[],
-	options: ExecuteOptions = {}
-): Promise<ExecResult & { code: number }> {
-	return new Promise((resolve, reject) => {
-		execFile(
-			exe,
-			args,
-			{
-				timeout: options.timeoutMs ?? 20000,
-				windowsHide: true,
-				maxBuffer: 16 * 1024 * 1024,
-				env: options.env,
-				cwd: options.cwd
-			},
-			(error, stdout, stderr) => {
-				const code = error ? (error as { code?: unknown }).code : 0;
-				if (typeof code === 'number') resolve({ code, stdout, stderr });
-				else reject(error);
-			}
-		);
-	});
-}
-
 export function runPowerShell(script: string, timeoutMs = 20000): Promise<ExecResult> {
 	return run(
 		'powershell.exe',
