@@ -2,6 +2,7 @@ import {
 	type BenchResult,
 	type EngineId,
 	type HardwareInfo,
+	type HfVariant,
 	type LocalModel,
 	type ModelFile,
 	ModelFileRole,
@@ -88,6 +89,34 @@ export function fitOf(sizeBytes: number, hardware: HardwareInfo): FitLevel {
 	}
 	if (need <= capacity.gpuBytes) return FitLevel.GPU;
 	return need <= capacity.gpuBytes + capacity.ramBytes ? FitLevel.SPLIT : FitLevel.NONE;
+}
+
+export interface BestVariant {
+	variant: HfVariant;
+	fit: FitLevel;
+}
+
+// below this, a quantization loses too much quality to pick when speed is the goal
+const MIN_PICK_BITS = 3;
+
+// The build of a repo to download first: the largest that fits on the GPU; else, when it has to
+// share system memory, the smallest decent one (smaller is faster); else the smallest, which still
+// does not fit. Adapters and draft models are not builds.
+export function pickBestVariant(variants: HfVariant[], hardware: HardwareInfo): BestVariant | null {
+	const scored = variants
+		.filter((variant) => variant.addon === null && variant.sizeBytes > 0)
+		.map((variant) => ({ variant, fit: fitOf(variant.sizeBytes, hardware) }));
+	const bySize = (a: BestVariant, b: BestVariant) => a.variant.sizeBytes - b.variant.sizeBytes;
+	const onGpu = scored.filter((item) => item.fit === FitLevel.GPU).sort(bySize);
+	if (onGpu.length > 0) return onGpu[onGpu.length - 1];
+	const split = scored.filter((item) => item.fit === FitLevel.SPLIT).sort(bySize);
+	if (split.length > 0) {
+		const decent = split.filter(
+			(item) => (item.variant.bitDepth ?? MIN_PICK_BITS) >= MIN_PICK_BITS
+		);
+		return (decent.length > 0 ? decent : split)[0];
+	}
+	return scored.sort(bySize)[0] ?? null;
 }
 
 const num = (value: unknown): number | null => (typeof value === 'number' ? value : null);

@@ -1,4 +1,5 @@
 import {
+	AddonKind,
 	type BenchResult,
 	BenchKind,
 	EngineId,
@@ -8,10 +9,12 @@ import {
 	fitOf,
 	GpuVendor,
 	type HardwareInfo,
+	type HfVariant,
 	type LocalModel,
 	type ModelFile,
 	ModelFileRole,
 	ModelSource,
+	pickBestVariant,
 	recommendParams,
 	SpeedBasis
 } from '@loadout/shared';
@@ -278,5 +281,52 @@ describe('lookup table and projector placement', () => {
 		]);
 		expect(onCpu.gpuBytes).toBeLessThan(onGpu.gpuBytes);
 		expect(onCpu.ramBytes).toBeGreaterThan(onGpu.ramBytes);
+	});
+});
+
+describe('pickBestVariant', () => {
+	const variant = (
+		quant: string,
+		gib: number,
+		bitDepth: number | null,
+		addon: AddonKind | null = null
+	): HfVariant => ({
+		key: quant,
+		name: 'model',
+		quant,
+		bitDepth,
+		files: [],
+		sizeBytes: gib * GIB,
+		local: false,
+		addon
+	});
+
+	it('takes the largest build that fits on the GPU', () => {
+		const pick = pickBestVariant(
+			[variant('Q2_K', 4, 2), variant('Q4_K_M', 7, 4), variant('Q8_0', 13, 8)],
+			machine(12)
+		);
+		expect(pick).toMatchObject({ fit: FitLevel.GPU, variant: { quant: 'Q4_K_M' } });
+	});
+
+	it('takes the smallest decent build when every one has to share system memory', () => {
+		const pick = pickBestVariant(
+			[variant('IQ1_S', 14, 1), variant('IQ3_S', 20, 3), variant('Q6_K', 30, 6)],
+			machine(12)
+		);
+		expect(pick).toMatchObject({ fit: FitLevel.SPLIT, variant: { quant: 'IQ3_S' } });
+	});
+
+	it('names the smallest build when none fits, and skips add-ons', () => {
+		const pick = pickBestVariant(
+			[
+				variant('LoRA', 0.1, null, AddonKind.ADAPTER),
+				variant('Q4_K_M', 200, 4),
+				variant('Q8_0', 300, 8)
+			],
+			machine(12)
+		);
+		expect(pick).toMatchObject({ fit: FitLevel.NONE, variant: { quant: 'Q4_K_M' } });
+		expect(pickBestVariant([], machine(12))).toBeNull();
 	});
 });

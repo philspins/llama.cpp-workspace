@@ -6,7 +6,8 @@
 		fitOf,
 		type HfFile,
 		type HfRepo,
-		ModelFileRole
+		ModelFileRole,
+		pickBestVariant
 	} from '@loadout/shared';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Check from '@lucide/svelte/icons/check';
@@ -16,7 +17,7 @@
 	import { api } from '#lib/services/api.ts';
 	import { downloadsStore } from '#lib/stores/downloads.svelte.ts';
 	import { hardwareStore } from '#lib/stores/hardware.svelte.ts';
-	import { FIT_LABEL } from '#lib/utils/fit.ts';
+	import { FIT_LABEL, FIT_TONE } from '#lib/utils/fit.ts';
 	import { formatBytes, formatContext, formatCount, formatParams } from '#lib/utils/format.ts';
 
 	const repoId = $derived(`${page.params.owner}/${page.params.name}`);
@@ -78,6 +79,16 @@
 	};
 	const models = $derived((repo?.variants ?? []).filter((variant) => variant.addon === null));
 	const addons = $derived((repo?.variants ?? []).filter((variant) => variant.addon !== null));
+
+	const best = $derived(
+		hardwareStore.info ? pickBestVariant(repo?.variants ?? [], hardwareStore.info) : null
+	);
+	const BEST_REASON: Record<FitLevel, string> = {
+		[FitLevel.GPU]: 'Fits on the GPU. It is the largest build that does.',
+		[FitLevel.SPLIT]:
+			'Nothing fits on the GPU alone, so this runs split with system memory. It is the smallest build of 3 bits or more, since smaller is faster.',
+		[FitLevel.NONE]: 'Nothing in this repo fits this machine. This is the smallest build.'
+	};
 
 	const sidecarGroups = $derived(
 		[
@@ -145,6 +156,24 @@
 		</a>
 	</p>
 
+	{#if best}
+		<div
+			class="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl border border-line bg-panel px-5 py-4"
+		>
+			<div class="min-w-0">
+				<p class="text-sm text-dim">
+					{best.fit === FitLevel.NONE ? 'Closest to fitting' : 'Best for this machine'}
+				</p>
+				<p class="mt-0.5">
+					<span class="font-mono break-all">{best.variant.quant ?? best.variant.name}</span>
+					<span class={['ml-2 text-sm', FIT_TONE[best.fit]]}>{FIT_LABEL[best.fit]}</span>
+				</p>
+				<p class="mt-1 text-sm text-dim">{BEST_REASON[best.fit]}</p>
+			</div>
+			<span class="shrink-0">{@render action(best.variant.files, best.variant.sizeBytes)}</span>
+		</div>
+	{/if}
+
 	<h2 class="mb-3 text-xl">Quantizations</h2>
 	{#if models.length === 0}
 		<p class="text-dim">This repo has no GGUF model files.</p>
@@ -170,6 +199,11 @@
 						<tr class="border-t border-line/60">
 							<td class="px-5 py-3">
 								<span class="font-mono">{variant.quant ?? variant.name}</span>
+								{#if best && best.fit !== FitLevel.NONE && best.variant.key === variant.key}
+									<span class="ml-2 rounded-full bg-raised px-2 py-0.5 text-xs text-accent"
+										>Best</span
+									>
+								{/if}
 								{#if variant.files.length > 1}
 									<span class="ml-2 text-faint">{variant.files.length} parts</span>
 								{/if}
