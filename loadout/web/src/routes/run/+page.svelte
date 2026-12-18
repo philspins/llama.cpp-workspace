@@ -399,7 +399,7 @@
 						class="{control} font-mono text-sm"
 						type="text"
 						spellcheck="false"
-						placeholder="--load-mode dio --lazy-mode on"
+						placeholder="--temp 0.7 --top-k 20"
 						bind:value={extraArgs}
 					/>
 				</label>

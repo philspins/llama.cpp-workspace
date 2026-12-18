@@ -122,6 +122,63 @@ const PARAMS: ParamSpec[] = [
 		type: ParamType.ENUM,
 		options: KV_TYPES,
 		default: null
+	},
+	{
+		key: 'loadMode',
+		label: 'Weight loading',
+		help: 'dio reads weights with direct I/O, so the weights that go to the GPU are not also kept in system memory.',
+		type: ParamType.ENUM,
+		options: ['dio', 'mmap', 'none'],
+		default: null
+	},
+	{
+		key: 'lazyMode',
+		label: 'Lazy loading',
+		help: 'on reads the rows of CPU-side tables (such as the embedding lookup) from disk when needed, instead of loading them at start.',
+		type: ParamType.ENUM,
+		options: ['on', 'off'],
+		default: null
+	},
+	{
+		key: 'perLayerEmbedding',
+		label: 'Per-layer embedding table',
+		help: 'cpu keeps the per-layer embedding table out of VRAM. Together with lazy loading it is read from disk.',
+		type: ParamType.ENUM,
+		options: ['cpu'],
+		default: null
+	},
+	{
+		key: 'mmprojDevice',
+		label: 'Vision projector on',
+		help: 'cpu keeps the image projector out of VRAM, so it cannot push the model or a large context out of memory. Image encoding is slower.',
+		type: ParamType.ENUM,
+		options: ['cpu'],
+		default: null
+	},
+	{
+		key: 'specType',
+		label: 'Speculative decoding',
+		help: "draft-mtp drafts tokens with the model's own multi-token-prediction layer and checks them in one batch. Faster when the drafts are accepted, and uses a little extra VRAM.",
+		type: ParamType.ENUM,
+		options: ['draft-mtp'],
+		default: null
+	},
+	{
+		key: 'specDraftMax',
+		label: 'Most tokens drafted',
+		help: 'Tokens drafted per step when speculative decoding is on. Empty uses the engine default.',
+		type: ParamType.INT,
+		min: 1,
+		max: 64,
+		default: null
+	},
+	{
+		key: 'host',
+		label: 'Listen on',
+		help: '127.0.0.1 serves this machine only. 0.0.0.0 serves the whole network, with no login.',
+		type: ParamType.ENUM,
+		options: ['127.0.0.1', '0.0.0.0'],
+		default: null
 	}
 ];
 
@@ -135,7 +192,11 @@ const FLAGS: Record<string, string> = {
 	parallel: '-np',
 	flashAttn: '-fa',
 	cacheTypeK: '-ctk',
-	cacheTypeV: '-ctv'
+	cacheTypeV: '-ctv',
+	loadMode: '--load-mode',
+	lazyMode: '--lazy-mode',
+	specType: '--spec-type',
+	specDraftMax: '--spec-draft-n-max'
 };
 
 const BENCH_FLAGS: Record<string, string> = {
@@ -292,11 +353,20 @@ export const llamaCppAdapter: EngineAdapter = {
 	},
 
 	buildArgs({ model, sidecars, params, port }: LaunchInput) {
-		const args = ['-m', model.files[0].path, '--host', '127.0.0.1', '--port', String(port)];
+		const args = [
+			'-m',
+			model.files[0].path,
+			'--host',
+			String(params.host ?? '127.0.0.1'),
+			'--port',
+			String(port)
+		];
 		for (const [key, flag] of Object.entries(FLAGS)) {
 			const value = params[key];
 			if (value !== null && value !== undefined) args.push(flag, String(value));
 		}
+		if (params.perLayerEmbedding === 'cpu') args.push('-ot', 'per_layer_token_embd=CPU');
+		if (params.mmprojDevice === 'cpu') args.push('--no-mmproj-offload');
 		const engrams = sidecars.filter((file) => file.role === ModelFileRole.ENGRAM);
 		if (engrams.length > 0) args.push('--ple', engrams.map((file) => file.path).join(','));
 		const mmproj = sidecars.find((file) => file.role === ModelFileRole.MMPROJ);

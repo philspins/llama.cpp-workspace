@@ -107,6 +107,55 @@ describe('llama.cpp buildArgs', () => {
 		metadata: null
 	};
 
+	it('loads the embedding lookup from disk when asked', () => {
+		const args = llamaCppAdapter.buildArgs({
+			model,
+			sidecars: [file('engram-Q8_0.gguf_file', ModelFileRole.ENGRAM)],
+			params: { loadMode: 'dio', lazyMode: 'on', perLayerEmbedding: 'cpu' },
+			port: 8080
+		});
+		expect(args).toEqual([
+			'-m',
+			'C:\\models\\model-00001-of-00002.gguf',
+			'--host',
+			'127.0.0.1',
+			'--port',
+			'8080',
+			'--load-mode',
+			'dio',
+			'--lazy-mode',
+			'on',
+			'-ot',
+			'per_layer_token_embd=CPU',
+			'--ple',
+			'C:\\models\\engram-Q8_0.gguf_file'
+		]);
+	});
+
+	it('sets the listen address, speculative decoding and the projector device', () => {
+		const args = llamaCppAdapter.buildArgs({
+			model,
+			sidecars: [file('mmproj.gguf', ModelFileRole.MMPROJ)],
+			params: { host: '0.0.0.0', specType: 'draft-mtp', specDraftMax: 4, mmprojDevice: 'cpu' },
+			port: 8080
+		});
+		expect(args).toEqual([
+			'-m',
+			'C:\\models\\model-00001-of-00002.gguf',
+			'--host',
+			'0.0.0.0',
+			'--port',
+			'8080',
+			'--spec-type',
+			'draft-mtp',
+			'--spec-draft-n-max',
+			'4',
+			'--no-mmproj-offload',
+			'--mmproj',
+			'C:\\models\\mmproj.gguf'
+		]);
+	});
+
 	it('passes the first shard, set parameters and sidecars', () => {
 		const args = llamaCppAdapter.buildArgs({
 			model,
