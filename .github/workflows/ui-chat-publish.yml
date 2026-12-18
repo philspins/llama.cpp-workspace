@@ -1,9 +1,9 @@
 name: UI Chat Publish
 
-# Publishes Llama Chat to npm: @ggml-org/llama-chat (ui/apps/chat, the app and its CLI) and
-# llama-chat (ui/apps/chat/alias, the short name for npx), always at the same version.
+# Publishes Llama Chat to npm: @ggml-org/llama-chat (llama.cpp/ui/apps/chat, the app and its CLI) and
+# llama-chat (llama.cpp/ui/apps/chat/alias, the short name for npx), always at the same version.
 #
-# The version in ui/apps/chat/package.json is the release, set by hand, as for @ggml-org/llama-ui
+# The version in llama.cpp/ui/apps/chat/package.json is the release, set by hand, as for @ggml-org/llama-ui
 # in ui-lib-publish.yml. A commit that reaches master with a version npm does not have builds the
 # app and publishes both packages; any other commit publishes nothing. Bump both package.json
 # files in the PR that should ship.
@@ -27,18 +27,18 @@ on:
       - master
     paths: [
       '.github/workflows/ui-chat-publish.yml',
-      'ui/apps/chat/package.json',
-      'ui/apps/chat/alias/package.json'
+      'llama.cpp/ui/apps/chat/package.json',
+      'llama.cpp/ui/apps/chat/alias/package.json'
     ]
   # a dry run for PRs that change what goes into the packages
   pull_request:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/ui-chat-publish.yml',
-      'ui/apps/chat/package.json',
-      'ui/apps/chat/alias/**',
-      'ui/apps/chat/bin/**',
-      'ui/apps/chat/cli/**'
+      'llama.cpp/ui/apps/chat/package.json',
+      'llama.cpp/ui/apps/chat/alias/**',
+      'llama.cpp/ui/apps/chat/bin/**',
+      'llama.cpp/ui/apps/chat/cli/**'
     ]
 
 cache-mode: none
@@ -52,9 +52,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  APP_DIR: ui/apps/chat
-  ALIAS_DIR: ui/apps/chat/alias
-  VERSION_CHECK: ui/lib/ui/scripts/npm-version-check.mjs
+  APP_DIR: llama.cpp/ui/apps/chat
+  ALIAS_DIR: llama.cpp/ui/apps/chat/alias
+  VERSION_CHECK: llama.cpp/ui/lib/ui/scripts/npm-version-check.mjs
 
 jobs:
   publish:
@@ -96,7 +96,7 @@ jobs:
         working-directory: ${{ env.APP_DIR }}
 
       - name: Test the CLI and the alias version
-        run: npx vitest --project=unit --run tests/unit/cli.test.ts
+        run: npx vitest --project=unit --run llama.cpp/tests/unit/cli.test.ts
         working-directory: ${{ env.APP_DIR }}
 
       - name: Check what goes into the package

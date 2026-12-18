@@ -4,15 +4,15 @@ on:
     push:
         paths:
             - '.github/workflows/update-ops-docs.yml'
-            - 'docs/ops.md'
-            - 'docs/ops/**'
-            - 'scripts/create_ops_docs.py'
+            - 'llama.cpp/docs/ops.md'
+            - 'llama.cpp/docs/ops/**'
+            - 'llama.cpp/scripts/create_ops_docs.py'
     pull_request:
         paths:
             - '.github/workflows/update-ops-docs.yml'
-            - 'docs/ops.md'
-            - 'docs/ops/**'
-            - 'scripts/create_ops_docs.py'
+            - 'llama.cpp/docs/ops.md'
+            - 'llama.cpp/docs/ops/**'
+            - 'llama.cpp/scripts/create_ops_docs.py'
 
 cache-mode: none
 permissions:
@@ -34,15 +34,15 @@ jobs:
         - name: Generate operations documentation to temporary file
           run: |
               mkdir -p /tmp/ops_check
-              ./scripts/create_ops_docs.py /tmp/ops_check/ops.md
+              ./llama.cpp/scripts/create_ops_docs.py /tmp/ops_check/ops.md
 
-        - name: Check if docs/ops.md matches generated version
+        - name: Check if llama.cpp/docs/ops.md matches generated version
           run: |
-              if ! diff -q docs/ops.md /tmp/ops_check/ops.md; then
-                  echo "Operations documentation (docs/ops.md) is not up to date with the backend CSV files."
-                  echo "To fix: run ./scripts/create_ops_docs.py and commit the updated docs/ops.md along with your changes"
+              if ! diff -q llama.cpp/docs/ops.md /tmp/ops_check/ops.md; then
+                  echo "Operations documentation (llama.cpp/docs/ops.md) is not up to date with the backend CSV files."
+                  echo "To fix: run ./llama.cpp/scripts/create_ops_docs.py and commit the updated llama.cpp/docs/ops.md along with your changes"
                   echo "Differences found:"
-                  diff docs/ops.md /tmp/ops_check/ops.md || true
+                  diff llama.cpp/docs/ops.md /tmp/ops_check/ops.md || true
                   exit 1
               fi
               echo "Operations documentation is up to date."

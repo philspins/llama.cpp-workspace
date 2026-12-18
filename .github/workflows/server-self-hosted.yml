@@ -25,7 +25,7 @@ on:
       '**/*.cu',
       '**/*.swift',
       '**/*.m',
-      'tools/server/**.*'
+      'llama.cpp/tools/server/**.*'
     ]
 
 cache-mode: none
@@ -65,16 +65,16 @@ jobs:
       - name: Python setup
         id: setup_python
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           python3 -m venv venv
           source venv/bin/activate
-          pip install -r requirements.txt
+          pip install -r llama.cpp/requirements.txt
 
       - name: Tests (GPUx1)
         id: server_integration_tests
         if: ${{ !github.event.pull_request }}
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           source venv/bin/activate
           PYTEST_WORKERS=1 ./tests.sh
 
@@ -82,7 +82,7 @@ jobs:
         id: server_integration_tests_backend_sampling
         if: ${{ !github.event.pull_request }}
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           source venv/bin/activate
           export LLAMA_ARG_BACKEND_SAMPLING=1
           PYTEST_WORKERS=1 ./tests.sh
@@ -91,7 +91,7 @@ jobs:
         id: server_integration_tests_gpu2
         if: ${{ !github.event.pull_request }}
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           source venv/bin/activate
           export GGML_METAL_DEVICES=2
           PYTEST_WORKERS=1 ./tests.sh
@@ -100,7 +100,7 @@ jobs:
         id: server_integration_tests_gpu2_backend_sampling
         if: ${{ !github.event.pull_request }}
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           source venv/bin/activate
           export GGML_METAL_DEVICES=2 LLAMA_ARG_BACKEND_SAMPLING=1
           PYTEST_WORKERS=1 ./tests.sh
@@ -155,16 +155,16 @@ jobs:
       - name: Python setup
         id: setup_python
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           python3 -m venv venv
           source venv/bin/activate
-          pip install -r requirements.txt
+          pip install -r llama.cpp/requirements.txt
 
       - name: Tests (GPUx1)
         id: server_integration_tests
         if: ${{ !github.event.pull_request }}
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           source venv/bin/activate
           PYTEST_WORKERS=1 ./tests.sh
 
@@ -172,7 +172,7 @@ jobs:
         id: server_integration_tests_backend_sampling
         if: ${{ !github.event.pull_request }}
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           source venv/bin/activate
           export LLAMA_ARG_BACKEND_SAMPLING=1
           PYTEST_WORKERS=1 ./tests.sh
@@ -181,7 +181,7 @@ jobs:
         id: server_integration_tests_gpu2
         if: ${{ !github.event.pull_request }}
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           source venv/bin/activate
           export GGML_CUDA_DEVICES=2
           PYTEST_WORKERS=1 ./tests.sh
@@ -190,7 +190,7 @@ jobs:
         id: server_integration_tests_gpu2_backend_sampling
         if: ${{ !github.event.pull_request }}
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           source venv/bin/activate
           export GGML_CUDA_DEVICES=2 LLAMA_ARG_BACKEND_SAMPLING=1
           PYTEST_WORKERS=1 ./tests.sh
@@ -242,15 +242,15 @@ jobs:
       - name: Python setup
         id: setup_python
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           python3 -m venv venv
           source venv/bin/activate
-          pip install -r requirements.txt
+          pip install -r llama.cpp/requirements.txt
 
       - name: Tests
         id: server_integration_tests
         if: ${{ !github.event.pull_request }}
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           source venv/bin/activate
           ./tests.sh

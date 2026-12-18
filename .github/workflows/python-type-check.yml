@@ -4,17 +4,17 @@ on:
   push:
     paths:
       - '.github/workflows/python-type-check.yml'
-      - 'ty.toml'
+      - 'llama.cpp/ty.toml'
       - '**.py'
       - '**/requirements*.txt'
-      # - 'pyrightconfig.json'
+      # - 'llama.cpp/pyrightconfig.json'
   pull_request:
     paths:
       - '.github/workflows/python-type-check.yml'
-      - 'ty.toml'
+      - 'llama.cpp/ty.toml'
       - '**.py'
       - '**/requirements*.txt'
-      # - 'pyrightconfig.json'
+      # - 'llama.cpp/pyrightconfig.json'
 
 cache-mode: none
 permissions:
@@ -35,7 +35,7 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-          pip-install: -r requirements/requirements-all.txt ty==0.0.100
+          pip-install: -r llama.cpp/requirements/requirements-all.txt ty==0.0.100
       # - name: Type-check with Pyright
       #   uses: jakebailey/pyright-action@v2
       #   with:

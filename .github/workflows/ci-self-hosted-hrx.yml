@@ -7,7 +7,7 @@ on:
       - master
     paths: [
       '.github/workflows/ci-self-hosted-hrx.yml',
-      'ci/run.sh',
+      'llama.cpp/ci/run.sh',
       '**/CMakeLists.txt',
       '**/.cmake',
       '**/*.h',
@@ -21,12 +21,12 @@ on:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/ci-self-hosted-hrx.yml',
-      'ci/run.sh',
+      'llama.cpp/ci/run.sh',
       '**/CMakeLists.txt',
       '**/.cmake',
-      'ggml/src/*',
-      'ggml/src/ggml-cpu/**',
-      'ggml/src/ggml-hrx/**'
+      'llama.cpp/ggml/src/*',
+      'llama.cpp/ggml/src/ggml-cpu/**',
+      'llama.cpp/ggml/src/ggml-hrx/**'
     ]
 
 cache-mode: none
@@ -77,7 +77,7 @@ jobs:
             cd "$RUNNER_TEMP/hrx-system-0.2.0"
             python3 dev.py cmake setup
             source .venv/bin/activate
-            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_SHARED_LIBS=OFF -DIREE_ENABLE_WERROR_FLAG=OFF \
+            cmake -S llama.cpp -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_SHARED_LIBS=OFF -DIREE_ENABLE_WERROR_FLAG=OFF \
                   -DLIBHRX_BUILD=ON -DLIBHRX_BUILD_HIP_BINDING=OFF -DLIBHRX_BUILD_PASSTHROUGH=OFF -DLIBHRX_BUILD_CTS=OFF
             cmake --build build --target hrx hrx-info loomc_shared loom-link
             cmake --install build --prefix "$HRX_SDK_PATH" --component HrxPublicDist
@@ -101,7 +101,7 @@ jobs:
       - name: Test
         id: ggml-ci
         run: |
-          GG_BUILD_HRX=1 bash ./ci/run.sh "$RUNNER_TEMP/results/llama.cpp" "$RUNNER_TEMP/mnt/llama.cpp"
+          GG_BUILD_HRX=1 bash ./llama.cpp/ci/run.sh "$RUNNER_TEMP/results/llama.cpp" "$RUNNER_TEMP/mnt/llama.cpp"
 
       - name: ccache-buckets-save
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}

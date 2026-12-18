@@ -19,12 +19,12 @@ on:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/build-ibm.yml',
-      'ggml/src/ggml-cpu/**',
-      'ggml/src/ggml-zdnn/**',
-      'ggml/src/ggml-quants.c',
-      'src/llama-quant.cpp',
-      'gguf-py/gguf/scripts/gguf_convert_endian.py',
-      'tests/test-quantize-be.sh'
+      'llama.cpp/ggml/src/ggml-cpu/**',
+      'llama.cpp/ggml/src/ggml-zdnn/**',
+      'llama.cpp/ggml/src/ggml-quants.c',
+      'llama.cpp/src/llama-quant.cpp',
+      'llama.cpp/gguf-py/gguf/scripts/gguf_convert_endian.py',
+      'llama.cpp/tests/test-quantize-be.sh'
     ]
 
 cache-mode: none
@@ -76,8 +76,8 @@ jobs:
       - name: Swap Endianness
         id: endianness
         run: |
-          for f in models/*.gguf; do
-            echo YES | python3 gguf-py/gguf/scripts/gguf_convert_endian.py $f big
+          for f in llama.cpp/models/*.gguf; do
+            echo YES | python3 llama.cpp/gguf-py/gguf/scripts/gguf_convert_endian.py $f big
           done
 
       - name: Build
@@ -106,7 +106,7 @@ jobs:
       - name: Test quantize (s390x)
         id: quantize_test_s390x
         run: |
-          ./tests/test-quantize-be.sh ./build/bin/llama-quantize ./build/bin/llama-perplexity 2>&1
+          ./llama.cpp/tests/test-quantize-be.sh ./build/bin/llama-quantize ./build/bin/llama-perplexity 2>&1
 
   ubuntu-26-zdnn-s390x:
     name: ubuntu-26-zdnn-s390x

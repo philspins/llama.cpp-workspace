@@ -19,7 +19,7 @@ on:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/build-riscv.yml',
-      'ggml/src/ggml-cpu/arch/riscv/**'
+      'llama.cpp/ggml/src/ggml-cpu/arch/riscv/**'
     ]
 
 cache-mode: none

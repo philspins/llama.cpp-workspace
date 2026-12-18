@@ -1,16 +1,16 @@
-name: Python check requirements.txt
+name: Python check llama.cpp/requirements.txt
 
 on:
   push:
     paths:
       - '.github/workflows/python-check-requirements.yml'
-      - 'scripts/check-requirements.sh'
+      - 'llama.cpp/scripts/check-requirements.sh'
       - 'convert*.py'
       - '**/requirements*.txt'
   pull_request:
     paths:
       - '.github/workflows/python-check-requirements.yml'
-      - 'scripts/check-requirements.sh'
+      - 'llama.cpp/scripts/check-requirements.sh'
       - 'convert*.py'
       - '**/requirements*.txt'
 
@@ -34,4 +34,4 @@ jobs:
         with:
           python-version: "3.11"
       - name: Run check-requirements.sh script
-        run:  bash scripts/check-requirements.sh
+        run:  bash llama.cpp/scripts/check-requirements.sh

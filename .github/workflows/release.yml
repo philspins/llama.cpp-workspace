@@ -124,7 +124,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: llama-ui.zip
-          path: ui/apps/chat/dist
+          path: llama.cpp/ui/apps/chat/dist
 
       - name: ccache
         uses: ggml-org/ccache-action@v1.2.24
@@ -148,7 +148,7 @@ jobs:
       - name: Pack artifacts
         id: pack_artifacts
         run: |
-          cp LICENSE ./build/bin/
+          cp llama.cpp/LICENSE ./build/bin/
           tar -czvf llama-${{ needs.check-release.outputs.tag_name }}-bin-macos-${{ matrix.build }}.tar.gz -s ",^\.,llama-${{ needs.check-release.outputs.tag_name }}," -C ./build/bin .
 
       - name: Upload artifacts
@@ -190,7 +190,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: llama-ui.zip
-          path: ui/apps/chat/dist
+          path: llama.cpp/ui/apps/chat/dist
 
       - name: Dependencies
         id: depends
@@ -228,7 +228,7 @@ jobs:
       - name: Pack artifacts
         id: pack_artifacts
         run: |
-          cp LICENSE ./build/bin/
+          cp llama.cpp/LICENSE ./build/bin/
           tar -czvf llama-${{ needs.check-release.outputs.tag_name }}-bin-ubuntu-${{ matrix.build }}.tar.gz --transform "s,^\.,llama-${{ needs.check-release.outputs.tag_name }}," -C ./build/bin .
 
       - name: Upload artifacts
@@ -268,7 +268,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: llama-ui.zip
-          path: ui/apps/chat/dist
+          path: llama.cpp/ui/apps/chat/dist
 
       - name: Dependencies
         id: depends
@@ -307,7 +307,7 @@ jobs:
       - name: Pack artifacts
         id: pack_artifacts
         run: |
-          cp LICENSE ./build/bin/
+          cp llama.cpp/LICENSE ./build/bin/
           tar -czvf llama-${{ needs.check-release.outputs.tag_name }}-bin-ubuntu-vulkan-${{ matrix.build }}.tar.gz --transform "s,^\.,llama-${{ needs.check-release.outputs.tag_name }}," -C ./build/bin .
 
       - name: Upload artifacts
@@ -375,7 +375,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: llama-ui.zip
-          path: ui/apps/chat/dist
+          path: llama.cpp/ui/apps/chat/dist
 
       - name: Dependencies
         id: depends
@@ -402,7 +402,7 @@ jobs:
       - name: Build
         id: cmake_build
         # no CMAKE_CUDA_ARCHITECTURES: use the broad default arch set from
-        # ggml/src/ggml-cuda/CMakeLists.txt so the release binary covers many GPUs
+        # llama.cpp/ggml/src/ggml-cuda/CMakeLists.txt so the release binary covers many GPUs
         run: |
           cmake -B build \
             -DCMAKE_INSTALL_RPATH='$ORIGIN' \
@@ -418,7 +418,7 @@ jobs:
       - name: Pack artifacts
         id: pack_artifacts
         run: |
-          cp LICENSE ./build/bin/
+          cp llama.cpp/LICENSE ./build/bin/
           tar -czvf llama-${{ needs.check-release.outputs.tag_name }}-bin-ubuntu-cuda-${{ matrix.label }}-${{ matrix.build }}.tar.gz --transform "s,^\.,llama-${{ needs.check-release.outputs.tag_name }}," -C ./build/bin .
 
       - name: Upload artifacts
@@ -473,7 +473,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: llama-ui.zip
-          path: ui/apps/chat/dist
+          path: llama.cpp/ui/apps/chat/dist
 
       - name: Set up JDK
         uses: actions/setup-java@v5
@@ -529,7 +529,7 @@ jobs:
       - name: Pack artifacts
         id: pack_artifacts
         run: |
-          cp LICENSE ./build/bin/
+          cp llama.cpp/LICENSE ./build/bin/
           tar -czvf llama-${{ needs.check-release.outputs.tag_name }}-bin-android-arm64.tar.gz --transform "s,^\.,llama-${{ needs.check-release.outputs.tag_name }}," -C ./build/bin .
 
       - name: Upload artifacts
@@ -565,13 +565,13 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: llama-ui.zip
-          path: ui/apps/chat/dist
+          path: llama.cpp/ui/apps/chat/dist
 
       - name: Build
         id: cmake_build
         run: |
-          cp docs/backend/snapdragon/CMakeUserPresets.json .
-          cmake --preset arm64-android-snapdragon-release -B build \
+          cp llama.cpp/docs/backend/snapdragon/CMakeUserPresets.json .
+          cmake -S llama.cpp --preset arm64-android-snapdragon-release -B build \
             -DCMAKE_INSTALL_RPATH='$ORIGIN;$ORIGIN/../lib' \
             -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
             -DLLAMA_BUILD_BORINGSSL=ON \
@@ -582,7 +582,7 @@ jobs:
       - name: Pack artifacts
         id: pack_artifacts
         run: |
-          cp LICENSE pkg-snapdragon/llama.cpp/
+          cp llama.cpp/LICENSE pkg-snapdragon/llama.cpp/
           tar -czvf llama-${{ needs.check-release.outputs.tag_name }}-bin-android-arm64-snapdragon.tar.gz --transform "s,^\.,llama-${{ needs.check-release.outputs.tag_name }}," -C pkg-snapdragon/llama.cpp .
 
       - name: Upload artifacts
@@ -618,13 +618,13 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: llama-ui.zip
-          path: ui/apps/chat/dist
+          path: llama.cpp/ui/apps/chat/dist
 
       - name: Build
         id: cmake_build
         run: |
-          cp docs/backend/snapdragon/CMakeUserPresets.json .
-          cmake --preset arm64-linux-snapdragon-release -B build -DGGML_OPENCL=ON \
+          cp llama.cpp/docs/backend/snapdragon/CMakeUserPresets.json .
+          cmake -S llama.cpp --preset arm64-linux-snapdragon-release -B build -DGGML_OPENCL=ON \
             -DCMAKE_INSTALL_RPATH='$ORIGIN;$ORIGIN/../lib' \
             -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
             -DLLAMA_BUILD_BORINGSSL=ON \
@@ -635,7 +635,7 @@ jobs:
       - name: Pack artifacts
         id: pack_artifacts
         run: |
-          cp LICENSE pkg-snapdragon/llama.cpp/
+          cp llama.cpp/LICENSE pkg-snapdragon/llama.cpp/
           tar -czvf llama-${{ needs.check-release.outputs.tag_name }}-bin-linux-arm64-snapdragon.tar.gz --transform "s,^\.,llama-${{ needs.check-release.outputs.tag_name }}," -C pkg-snapdragon/llama.cpp .
 
       - name: Upload artifacts
@@ -651,7 +651,7 @@ jobs:
     runs-on: ubuntu-24.04
 
     env:
-      # Sync versions in build-openvino.yml, ci-self-hosted-openvino.yml, release.yml, release-publish.yml, build-cache.yml, .devops/openvino.Dockerfile, docs/backend/OPENVINO.md
+      # Sync versions in build-openvino.yml, ci-self-hosted-openvino.yml, release.yml, release-publish.yml, build-cache.yml, llama.cpp/.devops/openvino.Dockerfile, llama.cpp/docs/backend/OPENVINO.md
       OPENVINO_VERSION_MAJOR: "2026.5"
       OPENVINO_VERSION_FULL: "2026.5.0.23836.73088206582"
 
@@ -666,7 +666,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: llama-ui.zip
-          path: ui/apps/chat/dist
+          path: llama.cpp/ui/apps/chat/dist
 
       - name: ccache
         uses: ggml-org/ccache-action@v1.2.24
@@ -738,7 +738,7 @@ jobs:
           # OpenVINO licensing
           cp -r "$OPENVINO_ROOT"/docs/licensing "$dest"/openvino-licensing
 
-          cp LICENSE "$dest"
+          cp llama.cpp/LICENSE "$dest"
           tar -czvf llama-${{ needs.check-release.outputs.tag_name }}-bin-ubuntu-openvino-${{ env.OPENVINO_VERSION_MAJOR }}-x64.tar.gz --transform "s,^\.,llama-${{ needs.check-release.outputs.tag_name }}," -C "$dest" .
 
       - name: Upload artifacts
@@ -761,7 +761,7 @@ jobs:
     runs-on: windows-2022
 
     env:
-      # Sync versions in build-openvino.yml, ci-self-hosted-openvino.yml, release.yml, release-publish.yml, build-cache.yml, .devops/openvino.Dockerfile, docs/backend/OPENVINO.md
+      # Sync versions in build-openvino.yml, ci-self-hosted-openvino.yml, release.yml, release-publish.yml, build-cache.yml, llama.cpp/.devops/openvino.Dockerfile, llama.cpp/docs/backend/OPENVINO.md
       OPENVINO_VERSION_MAJOR: "2026.5"
       OPENVINO_VERSION_FULL: "2026.5.0.23836.73088206582"
 
@@ -852,7 +852,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $licensingDest | Out-Null
           Copy-Item -Path (Join-Path $OPENVINO_ROOT 'docs\licensing\*') -Destination $licensingDest -Recurse -Force
 
-          Copy-Item LICENSE $dest
+          Copy-Item llama.cpp/LICENSE $dest
           7z a -snl llama-bin-win-openvino-${{ env.OPENVINO_VERSION_MAJOR }}-x64.zip $dest\*
 
       - name: Upload artifacts
@@ -889,7 +889,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: llama-ui.zip
-          path: ui/apps/chat/dist
+          path: llama.cpp/ui/apps/chat/dist
 
       - name: Install Ninja
         run: |
@@ -910,8 +910,8 @@ jobs:
         shell: cmd
         run: |
           call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch == 'x64' && 'x64' || 'amd64_arm64' }}
-          cmake -S . -B build -G "Ninja Multi-Config" ^
-            -D CMAKE_TOOLCHAIN_FILE=cmake/${{ matrix.arch }}-windows-llvm.cmake ^
+          cmake -S llama.cpp -B build -G "Ninja Multi-Config" ^
+            -D CMAKE_TOOLCHAIN_FILE=llama.cpp/cmake/${{ matrix.arch }}-windows-llvm.cmake ^
             -DLLAMA_BUILD_BORINGSSL=ON ^
             -DGGML_NATIVE=OFF ^
             -DGGML_BACKEND_DL=ON ^
@@ -1021,7 +1021,7 @@ jobs:
 
       - name: Build
         run: |
-          cmake -S . -B build `
+          cmake -S llama.cpp -B build `
             -G "Ninja Multi-Config" `
             -DCMAKE_PREFIX_PATH="${env:HIP_PATH}" `
             -DGGML_BACKEND_DL=ON `
@@ -1120,11 +1120,11 @@ jobs:
             target: 'ggml-vulkan'
           - backend: 'vulkan'
             arch: 'arm64'
-            defines: '-G "Ninja Multi-Config" -DGGML_VULKAN=ON -D CMAKE_TOOLCHAIN_FILE=cmake/arm64-windows-llvm.cmake'
+            defines: '-G "Ninja Multi-Config" -DGGML_VULKAN=ON -D CMAKE_TOOLCHAIN_FILE=llama.cpp/cmake/arm64-windows-llvm.cmake'
             target: 'ggml-vulkan'
           - backend: 'opencl-adreno'
             arch: 'arm64'
-            defines: '-G "Ninja Multi-Config" -D CMAKE_TOOLCHAIN_FILE=cmake/arm64-windows-llvm.cmake -DCMAKE_PREFIX_PATH="$env:RUNNER_TEMP/opencl-arm64-release" -DGGML_OPENCL=ON -DGGML_OPENCL_USE_ADRENO_KERNELS=ON -DGGML_OPENCL_ADRENO_BIN_KERNELS_FETCH=OFF'
+            defines: '-G "Ninja Multi-Config" -D CMAKE_TOOLCHAIN_FILE=llama.cpp/cmake/arm64-windows-llvm.cmake -DCMAKE_PREFIX_PATH="$env:RUNNER_TEMP/opencl-arm64-release" -DGGML_OPENCL=ON -DGGML_OPENCL_USE_ADRENO_KERNELS=ON -DGGML_OPENCL_ADRENO_BIN_KERNELS_FETCH=OFF'
             target: 'ggml-opencl'
 
     steps:
@@ -1181,7 +1181,7 @@ jobs:
       - name: Build
         id: cmake_build
         run: |
-          cmake -S . -B build ${{ matrix.defines }} -DGGML_NATIVE=OFF -DGGML_CPU=OFF -DGGML_BACKEND_DL=ON -DLLAMA_BUILD_BORINGSSL=ON
+          cmake -S llama.cpp -B build ${{ matrix.defines }} -DGGML_NATIVE=OFF -DGGML_CPU=OFF -DGGML_BACKEND_DL=ON -DLLAMA_BUILD_BORINGSSL=ON
           cmake --build build --config Release --target ${{ matrix.target }}
 
       #- name: ccache-clear
@@ -1221,7 +1221,7 @@ jobs:
             defines: ''
           - cuda: '13.5'
             arch: arm64
-            defines: '-DCMAKE_TOOLCHAIN_FILE=cmake/arm64-windows-msvc-cuda.cmake'
+            defines: '-DCMAKE_TOOLCHAIN_FILE=llama.cpp/cmake/arm64-windows-msvc-cuda.cmake'
 
     steps:
       - name: Clone
@@ -1251,7 +1251,7 @@ jobs:
         shell: cmd
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch == 'x64' && 'x64' || 'amd64_arm64' }}
-          cmake -S . -B build -G "Ninja Multi-Config" ^
+          cmake -S llama.cpp -B build -G "Ninja Multi-Config" ^
             -DGGML_BACKEND_DL=ON ^
             -DGGML_NATIVE=OFF ^
             -DGGML_CPU=OFF ^
@@ -1330,8 +1330,8 @@ jobs:
       - name: Download & Install oneAPI
         shell: bash
         run: |
-          scripts/install-oneapi.bat $WINDOWS_DLE_URL $WINDOWS_DPCPP_MKL
-          scripts/install-oneapi.bat $WINDOWS_ONEDNN_URL $WINDOWS_DNNL
+          llama.cpp/scripts/install-oneapi.bat $WINDOWS_DLE_URL $WINDOWS_DPCPP_MKL
+          llama.cpp/scripts/install-oneapi.bat $WINDOWS_ONEDNN_URL $WINDOWS_DNNL
 
       - name: Install Level Zero SDK
         shell: pwsh
@@ -1465,7 +1465,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: llama-ui.zip
-          path: ui/apps/chat/dist
+          path: llama.cpp/ui/apps/chat/dist
 
       - name: Dependencies
         id: depends
@@ -1499,7 +1499,7 @@ jobs:
       - name: Pack artifacts
         id: pack_artifacts
         run: |
-          cp LICENSE ./build/bin/
+          cp llama.cpp/LICENSE ./build/bin/
           tar -czvf llama-${{ needs.check-release.outputs.tag_name }}-bin-ubuntu-sycl-${{ matrix.build }}-x64.tar.gz --transform "s,^\.,llama-${{ needs.check-release.outputs.tag_name }}," -C ./build/bin .
 
       - name: Upload artifacts
@@ -1537,7 +1537,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: llama-ui.zip
-          path: ui/apps/chat/dist
+          path: llama.cpp/ui/apps/chat/dist
 
       - name: Free up disk space
         uses: ggml-org/free-disk-space@v1.3.1
@@ -1601,7 +1601,7 @@ jobs:
       - name: Build with native CMake HIP support
         id: cmake_build
         run: |
-          cmake -B build -S . \
+          cmake -B build -S llama.cpp \
             -DCMAKE_HIP_COMPILER="$(hipconfig -l)/clang" \
             -DCMAKE_BUILD_TYPE=Release \
             -DGGML_BACKEND_DL=ON \
@@ -1621,7 +1621,7 @@ jobs:
       - name: Pack artifacts
         id: pack_artifacts
         run: |
-          cp LICENSE ./build/bin/
+          cp llama.cpp/LICENSE ./build/bin/
           tar -czvf llama-${{ needs.check-release.outputs.tag_name }}-bin-ubuntu-rocm-${{ env.ROCM_VERSION_SHORT }}-${{ matrix.build }}.tar.gz --transform "s,^\.,llama-${{ needs.check-release.outputs.tag_name }}," -C ./build/bin .
 
       - name: Upload artifacts
@@ -1652,7 +1652,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: llama-ui.zip
-          path: ui/apps/chat/dist
+          path: llama.cpp/ui/apps/chat/dist
 
       - name: Dependencies
         id: depends
@@ -1680,7 +1680,7 @@ jobs:
       - name: Pack artifacts
         id: pack_artifacts
         run: |
-          cp LICENSE ./build/bin/
+          cp llama.cpp/LICENSE ./build/bin/
           tar -czvf llama-${{ needs.check-release.outputs.tag_name }}-bin-ubuntu-zdnn-s390x.tar.gz --transform "s,^\.,llama-${{ needs.check-release.outputs.tag_name }}," -C ./build/bin .
 
       - name: Upload artifacts
@@ -1729,7 +1729,7 @@ jobs:
           ./build-xcframework.sh macos ios-device
 
       - name: Build Xcode project
-        run: xcodebuild -project examples/llama.swiftui/llama.swiftui.xcodeproj -scheme llama.swiftui -sdk iphoneos CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= -destination 'generic/platform=iOS' FRAMEWORK_FOLDER_PATH=./build-ios build
+        run: xcodebuild -project llama.cpp/examples/llama.swiftui/llama.swiftui.xcodeproj -scheme llama.swiftui -sdk iphoneos CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= -destination 'generic/platform=iOS' FRAMEWORK_FOLDER_PATH=./build-ios build
 
       - name: Pack artifacts
         id: pack_artifacts
@@ -1811,7 +1811,7 @@ jobs:
 #              yum clean all && rm -rf /var/cache/yum
 #              git config --global --add safe.directory "/workspace"
 #              export LD_LIBRARY_PATH=${ASCEND_TOOLKIT_HOME}/lib64:${ASCEND_TOOLKIT_HOME}/$(uname -m)-linux/devlib/:${LD_LIBRARY_PATH}
-#              cmake -S . -B build \
+#              cmake -S llama.cpp -B build \
 #                  -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
 #                  -DGGML_CANN=on \
 #                  -DSOC_TYPE=${SOC_TYPE} \
@@ -1823,7 +1823,7 @@ jobs:
 #
 #      - name: Pack artifacts
 #        run: |
-#          cp LICENSE ./build/bin/
+#          cp llama.cpp/LICENSE ./build/bin/
 #          tar -czvf llama-${{ needs.check-release.outputs.tag_name }}-bin-${{ matrix.chip_type }}-openEuler-${{ matrix.arch }}${{ matrix.use_acl_graph == 'on' && '-aclgraph' || '' }}.tar.gz --transform "s,^\.,llama-${{ needs.check-release.outputs.tag_name }}," -C ./build/bin .
 #
 #      - name: Upload artifacts

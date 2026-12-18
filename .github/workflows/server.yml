@@ -25,7 +25,7 @@ on:
       '**/*.cu',
       '**/*.swift',
       '**/*.m',
-      'tools/server/**.*'
+      'llama.cpp/tools/server/**.*'
     ]
   pull_request:
     types: [opened, synchronize, reopened]
@@ -40,7 +40,7 @@ on:
       '**/*.cu',
       '**/*.swift',
       '**/*.m',
-      'tools/server/**.*'
+      'llama.cpp/tools/server/**.*'
     ]
 
 cache-mode: none
@@ -122,25 +122,25 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-          pip-install: -r tools/server/tests/requirements.txt
+          pip-install: -r llama.cpp/tools/server/tests/requirements.txt
 
       - name: Tests
         id: server_integration_tests
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           ./tests.sh
 
       - name: Slow tests
         id: server_integration_tests_slow
         if: ${{ github.event.schedule || github.event.inputs.slow_tests == 'true' }}
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           SLOW_TESTS=1 ./tests.sh
 
       - name: Tests (Backend sampling)
         id: server_integration_tests_backend_sampling
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           export LLAMA_ARG_BACKEND_SAMPLING=1
           ./tests.sh
 
@@ -148,7 +148,7 @@ jobs:
         id: server_integration_tests_slow_backend_sampling
         if: ${{ github.event.schedule || github.event.inputs.slow_tests == 'true' }}
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           export LLAMA_ARG_BACKEND_SAMPLING=1
           SLOW_TESTS=1 ./tests.sh
 
@@ -185,7 +185,7 @@ jobs:
         shell: cmd
         run: |
           cmake -B build -G "Ninja Multi-Config" ^
-            -DCMAKE_TOOLCHAIN_FILE=cmake/x64-windows-llvm.cmake ^
+            -DCMAKE_TOOLCHAIN_FILE=llama.cpp/cmake/x64-windows-llvm.cmake ^
             -DCMAKE_BUILD_TYPE=Release ^
             -DLLAMA_BUILD_BORINGSSL=ON ^
             -DGGML_SCHED_NO_REALLOC=ON
@@ -197,13 +197,13 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-          pip-install: -r tools/server/tests/requirements.txt
+          pip-install: -r llama.cpp/tools/server/tests/requirements.txt
 
       - name: Tests
         id: server_integration_tests
         shell: bash
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           export PYTHONIOENCODING=":replace"
           ./tests.sh
 
@@ -212,7 +212,7 @@ jobs:
         if: ${{ github.event.schedule || github.event.inputs.slow_tests == 'true' }}
         shell: bash
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           export SLOW_TESTS="1"
           ./tests.sh
 

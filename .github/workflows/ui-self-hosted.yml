@@ -17,26 +17,26 @@ on:
     paths: [
       '.github/workflows/ui-self-hosted.yml',
       '.github/workflows/ui-build-self-hosted.yml',
-      'ui/apps/chat/**.*',
-      'ui/lib/ui/**.*',
-      'ui/lib/voice/**.*',
-      'ui/lib/harness/**.*',
-      'ui/lib/huggingface/**.*',
-      'ui/lib/mcp/**.*',
-      'tools/server/tests/**.*'
+      'llama.cpp/ui/apps/chat/**.*',
+      'llama.cpp/ui/lib/ui/**.*',
+      'llama.cpp/ui/lib/voice/**.*',
+      'llama.cpp/ui/lib/harness/**.*',
+      'llama.cpp/ui/lib/huggingface/**.*',
+      'llama.cpp/ui/lib/mcp/**.*',
+      'llama.cpp/tools/server/tests/**.*'
     ]
   pull_request:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/ui-self-hosted.yml',
       '.github/workflows/ui-build-self-hosted.yml',
-      'ui/apps/chat/**.*',
-      'ui/lib/ui/**.*',
-      'ui/lib/voice/**.*',
-      'ui/lib/harness/**.*',
-      'ui/lib/huggingface/**.*',
-      'ui/lib/mcp/**.*',
-      'tools/server/tests/**.*'
+      'llama.cpp/ui/apps/chat/**.*',
+      'llama.cpp/ui/lib/ui/**.*',
+      'llama.cpp/ui/lib/voice/**.*',
+      'llama.cpp/ui/lib/harness/**.*',
+      'llama.cpp/ui/lib/huggingface/**.*',
+      'llama.cpp/ui/lib/mcp/**.*',
+      'llama.cpp/tools/server/tests/**.*'
     ]
 
 cache-mode: none
@@ -81,33 +81,33 @@ jobs:
       - name: Install dependencies
         id: setup
         run: npm ci
-        working-directory: ui/apps/chat
+        working-directory: llama.cpp/ui/apps/chat
 
       - name: Download built UI artifacts
         uses: actions/download-artifact@v6
         with:
           name: llama-ui.zip
-          path: ui/apps/chat/dist/
+          path: llama.cpp/ui/apps/chat/dist/
 
       - name: Run type checking
         if: ${{ always() && steps.setup.conclusion == 'success' }}
         run: npm run check
-        working-directory: ui/apps/chat
+        working-directory: llama.cpp/ui/apps/chat
 
       - name: Run linting
         if: ${{ always() && steps.setup.conclusion == 'success' }}
         run: npm run lint
-        working-directory: ui/apps/chat
+        working-directory: llama.cpp/ui/apps/chat
 
       - name: Run Client tests
         if: ${{ always() && steps.setup.conclusion == 'success' }}
         run: npm run test:client
-        working-directory: ui/apps/chat
+        working-directory: llama.cpp/ui/apps/chat
 
       - name: Run Unit tests
         if: ${{ always() && steps.setup.conclusion == 'success' }}
         run: npm run test:unit
-        working-directory: ui/apps/chat
+        working-directory: llama.cpp/ui/apps/chat
 
   e2e-tests:
     name: E2E Tests
@@ -123,25 +123,25 @@ jobs:
       - name: Install dependencies
         id: setup
         run: npm ci
-        working-directory: ui/apps/chat
+        working-directory: llama.cpp/ui/apps/chat
 
       - name: Download built UI artifacts
         uses: actions/download-artifact@v6
         with:
           name: llama-ui.zip
-          path: ui/apps/chat/dist/
+          path: llama.cpp/ui/apps/chat/dist/
 
       - name: Build Storybook
         if: ${{ always() && steps.setup.conclusion == 'success' }}
         run: npm run build-storybook
-        working-directory: ui/apps/chat
+        working-directory: llama.cpp/ui/apps/chat
 
       - name: Run UI tests
         if: ${{ always() && steps.setup.conclusion == 'success' }}
         run: npm run test:ui -- --testTimeout=60000
-        working-directory: ui/apps/chat
+        working-directory: llama.cpp/ui/apps/chat
 
       - name: Run E2E tests
         if: ${{ always() && steps.setup.conclusion == 'success' }}
         run: npm run test:e2e
-        working-directory: ui/apps/chat
+        working-directory: llama.cpp/ui/apps/chat

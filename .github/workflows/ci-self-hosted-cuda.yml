@@ -7,7 +7,7 @@ on:
       - master
     paths: [
       '.github/workflows/ci-self-hosted-cuda.yml',
-      'ci/run.sh',
+      'llama.cpp/ci/run.sh',
       '**/CMakeLists.txt',
       '**/.cmake',
       '**/*.h',
@@ -22,12 +22,12 @@ on:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/ci-self-hosted-cuda.yml',
-      'ci/run.sh',
+      'llama.cpp/ci/run.sh',
       '**/CMakeLists.txt',
       '**/.cmake',
-      'ggml/src/*',
-      'ggml/src/ggml-cpu/**',
-      'ggml/src/ggml-cuda/**'
+      'llama.cpp/ggml/src/*',
+      'llama.cpp/ggml/src/ggml-cpu/**',
+      'llama.cpp/ggml/src/ggml-cuda/**'
     ]
 
 cache-mode: none
@@ -79,7 +79,7 @@ jobs:
         id: ggml-ci
         run: |
           nvidia-smi
-          GG_BUILD_CUDA=1 CUDACXX=/usr/local/cuda/bin/nvcc bash ./ci/run.sh ~/results/llama.cpp /mnt/cache/llama.cpp
+          GG_BUILD_CUDA=1 CUDACXX=/usr/local/cuda/bin/nvcc bash ./llama.cpp/ci/run.sh ~/results/llama.cpp /mnt/cache/llama.cpp
 
       - name: ccache-buckets-save
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
@@ -173,7 +173,7 @@ jobs:
           # Exported rather than set in env:, because ggml only checks that the
           # variable is defined: an empty value would disable graphs on gfx1151 too.
           if [ "${{ matrix.disable_hip_graphs }}" = "true" ]; then export GGML_CUDA_DISABLE_GRAPHS=1; fi
-          GG_BUILD_ROCM=1 GG_BUILD_AMDGPU_TARGETS=${{ matrix.gpu }} bash ./ci/run.sh "$RUNNER_TEMP/results/llama.cpp" "$RUNNER_TEMP/mnt/llama.cpp"
+          GG_BUILD_ROCM=1 GG_BUILD_AMDGPU_TARGETS=${{ matrix.gpu }} bash ./llama.cpp/ci/run.sh "$RUNNER_TEMP/results/llama.cpp" "$RUNNER_TEMP/mnt/llama.cpp"
 
       - name: ccache-buckets-save
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
@@ -200,4 +200,4 @@ jobs:
   #       id: ggml-ci
   #       run: |
   #         amd-smi static
-  #         GG_BUILD_ROCM=1 GG_BUILD_AMDGPU_TARGETS="gfx1101" bash ./ci/run.sh ~/results/llama.cpp ~/mnt/llama.cpp
+  #         GG_BUILD_ROCM=1 GG_BUILD_AMDGPU_TARGETS="gfx1101" bash ./llama.cpp/ci/run.sh ~/results/llama.cpp ~/mnt/llama.cpp

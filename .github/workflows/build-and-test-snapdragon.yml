@@ -7,21 +7,21 @@ on:
       - master
     paths:
       - '.github/workflows/build-and-test-snapdragon.yml'
-      - 'ggml/include/ggml-hexagon.h'
-      - 'ggml/src/ggml-hexagon/**'
-      - 'docs/backend/snapdragon/**'
-      - 'scripts/snapdragon/**'
-      - 'CMakePresets.json'
+      - 'llama.cpp/ggml/include/ggml-hexagon.h'
+      - 'llama.cpp/ggml/src/ggml-hexagon/**'
+      - 'llama.cpp/docs/backend/snapdragon/**'
+      - 'llama.cpp/scripts/snapdragon/**'
+      - 'llama.cpp/CMakePresets.json'
 
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
       - '.github/workflows/build-and-test-snapdragon.yml'
-      - 'ggml/include/ggml-hexagon.h'
-      - 'ggml/src/ggml-hexagon/**'
-      - 'docs/backend/snapdragon/**'
-      - 'scripts/snapdragon/**'
-      - 'CMakePresets.json'
+      - 'llama.cpp/ggml/include/ggml-hexagon.h'
+      - 'llama.cpp/ggml/src/ggml-hexagon/**'
+      - 'llama.cpp/docs/backend/snapdragon/**'
+      - 'llama.cpp/scripts/snapdragon/**'
+      - 'llama.cpp/CMakePresets.json'
 
 cache-mode: none
 permissions:
@@ -54,8 +54,8 @@ jobs:
       - name: Build Llama.CPP for Snapdragon Android
         id: build_llama_cpp_snapdragon_android
         run: |
-          cp docs/backend/snapdragon/CMakeUserPresets.json .
-          cmake --preset arm64-android-snapdragon-release -B build
+          cp llama.cpp/docs/backend/snapdragon/CMakeUserPresets.json .
+          cmake -S llama.cpp --preset arm64-android-snapdragon-release -B build
           cmake --build build
           cmake --install build --prefix pkg-snapdragon/llama.cpp
 
@@ -88,8 +88,8 @@ jobs:
       - name: Build Llama.CPP for Snapdragon Linux IoT
         id: build_llama_cpp_snapdragon_linux
         run: |
-          cp docs/backend/snapdragon/CMakeUserPresets.json .
-          cmake --preset arm64-linux-snapdragon-release -B build-snapdragon -DGGML_OPENCL=ON
+          cp llama.cpp/docs/backend/snapdragon/CMakeUserPresets.json .
+          cmake -S llama.cpp --preset arm64-linux-snapdragon-release -B build-snapdragon -DGGML_OPENCL=ON
           cmake --build build-snapdragon -j $(nproc)
           cmake --install build-snapdragon --prefix pkg-snapdragon/llama.cpp
 
@@ -150,7 +150,7 @@ jobs:
       - name: Run QDC tests (${{ matrix.device }})
         if: steps.check_secret.outputs.has-qdc-key == 'true'
         run: |
-          python scripts/snapdragon/qdc/run_qdc_jobs.py \
+          python llama.cpp/scripts/snapdragon/qdc/run_qdc_jobs.py \
               --test       all \
               --pkg-dir    pkg-snapdragon/llama.cpp \
               --model-url  "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_0.gguf" \

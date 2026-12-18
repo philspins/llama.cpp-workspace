@@ -29,6 +29,7 @@
   .\intel\launch-qwen.ps1 -Engram q8          # higher-precision Q8_0 embedding table
   .\intel\launch-qwen.ps1 -CpuMoeLayers 4 -Ctx 8192
   .\intel\launch-qwen.ps1 -LoadMode mmap      # the original behaviour
+  .\intel\launch-qwen.ps1 -Parallel 1 -UBatch 512 -Threads 8   # settings from .\intel\bench.ps1
 #>
 param(
     [int]$Ctx = 16384,
@@ -39,7 +40,18 @@ param(
     # so background requests can't evict the main conversation from the prompt cache.
     [int]$Parallel = 0,
     # Embedding (engram) table: iq4nl = the one in part 2 (default), q8 = standalone Q8_0 table.
-    [ValidateSet('iq4nl', 'q8')][string]$Engram = 'iq4nl'
+    [ValidateSet('iq4nl', 'q8')][string]$Engram = 'iq4nl',
+    # CPU threads for the CPU-side work (experts kept off the GPU, the embedding table). 0 = llama.cpp default.
+    [int]$Threads = 0,
+    # Prompt-processing micro-batch (-ub). 0 = llama.cpp default (512). Bigger reads prompts faster but
+    # needs a bigger compute buffer (shared memory on this iGPU). .\intel\bench.ps1 measures it.
+    [int]$UBatch = 0,
+    # KV cache type. f16 is slightly faster and more precise but uses twice the memory per token of context.
+    [ValidateSet('q8_0', 'f16')][string]$CacheType = 'q8_0',
+    # Host to listen on. Use 0.0.0.0 to reach the server from other machines on the LAN.
+    [string]$ListenHost = '127.0.0.1',
+    # Any other llama-server arguments.
+    [string[]]$Extra = @()
 )
 
 . "$PSScriptRoot\common.ps1"
@@ -71,13 +83,16 @@ $serverArgs = @(
     # The GGUF's template with Claude Code's effort levels (medium, max, minimal) mapped to ones it accepts
     '--chat-template-file', (Join-Path (Split-Path -Parent $PSScriptRoot) 'claude-local\qwen4-chat-template.jinja'),
     '--ctx-size', $Ctx,
-    '-ctk', 'q8_0', '-ctv', 'q8_0',      # quantized KV cache (uses flash attention, -fa auto)
+    '-ctk', $CacheType, '-ctv', $CacheType,   # q8_0 (default): quantized KV cache (uses flash attention, -fa auto)
     '--temp', '0.7', '--top-p', '0.95', '--top-k', '20', '--repeat-penalty', '1.0',
-    '--host', '127.0.0.1', '--port', $Port
+    '--host', $ListenHost, '--port', $Port
 )
 if ($Engram -eq 'q8') { $serverArgs += '--ple', $engramQ8 }   # replaces the IQ4_NL table in part 2
 if ($CpuMoeLayers -gt 0) { $serverArgs += '--n-cpu-moe', $CpuMoeLayers }
 if ($Parallel -gt 0) { $serverArgs += '-np', $Parallel }
+if ($Threads -gt 0) { $serverArgs += '-t', $Threads }
+if ($UBatch -gt 0) { $serverArgs += '-ub', $UBatch, '-b', [Math]::Max(2048, $UBatch) }
+$serverArgs += $Extra
 
 Write-Host "Command: $exe $($serverArgs -join ' ')"
 & $exe @serverArgs

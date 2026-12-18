@@ -4,6 +4,8 @@
 $ErrorActionPreference = 'Stop'
 
 $RepoRoot   = Split-Path -Parent $PSScriptRoot
+# The upstream llama.cpp tree, nested one level down so this workspace can hold its own folders.
+$SrcRoot    = Join-Path $RepoRoot 'llama.cpp'
 $ModelsDir  = if ($env:LLAMA_MODELS_DIR) { $env:LLAMA_MODELS_DIR } else { 'C:\models' }
 
 $VsVarsCandidates = @(
@@ -102,3 +104,16 @@ function Use-BackendRuntime([string]$Backend) {
         default    { }
     }
 }
+
+# --- Memory measurement for tuning (bench.ps1, find-max-ctx.ps1) ---------------------------------
+# The Arc iGPU has no dedicated memory: its "VRAM" is system RAM that Windows lends to the GPU.
+# Windows reports that as "Shared Usage" in the GPU Adapter Memory counters (summed over adapters).
+function Get-GpuMemMiB {
+    try {
+        $v = (Get-Counter '\GPU Adapter Memory(*)\Shared Usage' -ErrorAction Stop).CounterSamples |
+             Measure-Object -Property CookedValue -Sum
+        [int]($v.Sum / 1MB)
+    } catch { 0 }
+}
+function Get-FreeRamMiB { [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB) }
+function Get-TotalRamMiB { [int]((Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize / 1KB) }

@@ -20,7 +20,7 @@ on:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/build-opencl.yml',
-      'ggml/src/ggml-opencl/**'
+      'llama.cpp/ggml/src/ggml-opencl/**'
     ]
 
 cache-mode: write
@@ -88,7 +88,7 @@ jobs:
       - name: Build
         id: cmake_build
         run: |
-          cmake -S . -B build -G "Ninja Multi-Config" -D CMAKE_TOOLCHAIN_FILE=cmake/arm64-windows-llvm.cmake -DCMAKE_PREFIX_PATH="$env:RUNNER_TEMP/opencl-arm64-release" -DGGML_OPENCL=ON -DGGML_OPENCL_USE_ADRENO_KERNELS=ON -DLLAMA_BUILD_BORINGSSL=ON
+          cmake -S llama.cpp -B build -G "Ninja Multi-Config" -D CMAKE_TOOLCHAIN_FILE=llama.cpp/cmake/arm64-windows-llvm.cmake -DCMAKE_PREFIX_PATH="$env:RUNNER_TEMP/opencl-arm64-release" -DGGML_OPENCL=ON -DGGML_OPENCL_USE_ADRENO_KERNELS=ON -DLLAMA_BUILD_BORINGSSL=ON
           cmake --build build --config Release -j ${env:NUMBER_OF_PROCESSORS}
 
       - name: ccache-clear

@@ -23,7 +23,7 @@ $buildDir = Get-BuildDir $Backend
 if ($Clean -and (Test-Path $buildDir)) { Remove-Item -Recurse -Force -LiteralPath $buildDir }
 
 # Common options: Release, Ninja, shared libs, no tests/examples we don't need.
-$cmakeArgs = @('-S', $RepoRoot, '-B', $buildDir, '-G', 'Ninja',
+$cmakeArgs = @('-S', $SrcRoot, '-B', $buildDir, '-G', 'Ninja',
                '-DCMAKE_BUILD_TYPE=Release', '-DLLAMA_BUILD_TESTS=OFF')
 
 switch ($Backend) {

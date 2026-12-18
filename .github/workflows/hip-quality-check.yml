@@ -9,10 +9,10 @@ on:
       '.github/workflows/hip-quality-check.yml',
       '**/*.cu',
       '**/*.cuh',
-      'ggml/src/ggml-hip/CMakeLists.txt',
-      'ggml/src/ggml-cuda/vendors/hip.h',
-      'scripts/hip/gcn-cdna-metrics.py',
-      'scripts/hip/test_gcn_cdna_metrics.py'
+      'llama.cpp/ggml/src/ggml-hip/CMakeLists.txt',
+      'llama.cpp/ggml/src/ggml-cuda/vendors/hip.h',
+      'llama.cpp/scripts/hip/gcn-cdna-metrics.py',
+      'llama.cpp/scripts/hip/test_gcn_cdna_metrics.py'
     ]
 
   pull_request:
@@ -21,10 +21,10 @@ on:
       '.github/workflows/hip-quality-check.yml',
       '**/*.cu',
       '**/*.cuh',
-      'ggml/src/ggml-hip/CMakeLists.txt',
-      'ggml/src/ggml-cuda/vendors/hip.h',
-      'scripts/hip/gcn-cdna-metrics.py',
-      'scripts/hip/test_gcn_cdna_metrics.py'
+      'llama.cpp/ggml/src/ggml-hip/CMakeLists.txt',
+      'llama.cpp/ggml/src/ggml-cuda/vendors/hip.h',
+      'llama.cpp/scripts/hip/gcn-cdna-metrics.py',
+      'llama.cpp/scripts/hip/test_gcn_cdna_metrics.py'
     ]
 
 cache-mode: none
@@ -78,7 +78,7 @@ jobs:
           printf 'Baseline commit: %s\nPR merge commit: %s\n' "$baseline_sha" "$pr_sha"
 
       - name: Test HIP kernel metrics scripts
-        run: python3 -m unittest discover -s scripts/hip -p 'test_gcn_cdna_metrics.py'
+        run: python3 -m unittest discover -s llama.cpp/scripts/hip -p 'test_gcn_cdna_metrics.py'
 
       - name: ccache
         uses: ggml-org/ccache-action@v1.2.24
@@ -110,13 +110,13 @@ jobs:
           for metric in NumVGPR Occupancy VGPRSpill SGPRSpill; do
             grep -q "Name: *$metric$" probe.opt.yaml || { echo "Missing $metric in GPU optimization records"; exit 1; }
           done
-          python3 ../scripts/hip/gcn-cdna-metrics.py vgpr probe.opt.yaml
+          python3 ../llama.cpp/scripts/hip/gcn-cdna-metrics.py vgpr probe.opt.yaml
           find . -type f -name '*-hip-amdgcn-*.out' -exec /usr/bin/llvm-nm --defined-only --format=posix --print-size --radix=d {} + | awk '$1 ~ /^_Z[0-9]+metrics_probe/ && NF == 4 && $2 ~ /^[TtWw]$/ && $4 ~ /^[0-9]+$/ && $4 > 0 { print; found = 1 } END { if (!found) { print "Missing metrics_probe code size" > "/dev/stderr"; exit 1 } }'
 
       - name: Build with Werror
         id: cmake_build
         run: |
-          cmake -B build -S . \
+          cmake -B build -S llama.cpp \
             -DCMAKE_HIP_COMPILER="$(hipconfig -l)/clang" \
             -DGPU_TARGETS=gfx942 \
             -DGGML_HIP=ON \
@@ -130,7 +130,7 @@ jobs:
         id: vgpr_check
         shell: bash
         run: |
-          cmake -B build -S . \
+          cmake -B build -S llama.cpp \
             -DCMAKE_HIP_COMPILER="$(hipconfig -l)/clang" \
             -DGPU_TARGETS=gfx908 \
             -DGGML_HIP=ON \
@@ -145,7 +145,7 @@ jobs:
           echo "GPU kernel remarks in YAML:"
           grep -rl --include='*.opt.yaml' 'kernel-resource-usage' . | sed -n '1,10p' || true
           echo "First YAML record:"
-          first_yaml=$(find ggml/src/ggml-hip -type f -name '*.opt.yaml' -print -quit)
+          first_yaml=$(find llama.cpp/ggml/src/ggml-hip -type f -name '*.opt.yaml' -print -quit)
           if [ -n "$first_yaml" ]; then head -n 35 "$first_yaml"; fi
           echo "GPU resource diagnostics in compiler log:"
           grep -m 3 'Function Name:' metrics.log || true
@@ -153,7 +153,7 @@ jobs:
       # The PR comparison evaluates every rule and reports all failures at the end.
       - name: Check VGPR limit on master
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
-        run: python3 scripts/hip/gcn-cdna-metrics.py vgpr build/ggml/src/ggml-hip
+        run: python3 llama.cpp/scripts/hip/gcn-cdna-metrics.py vgpr build/ggml/src/ggml-hip
 
       # On master pushes, cache the device optimization records as the baseline for PR checks.
       - name: Save master metrics baseline
@@ -237,7 +237,7 @@ jobs:
         shell: bash
         run: |
           cd hip-baseline
-          cmake -B build -S . \
+          cmake -B build -S llama.cpp \
             -DCMAKE_HIP_COMPILER="$(hipconfig -l)/clang" \
             -DGPU_TARGETS=gfx908 \
             -DGGML_HIP=ON \
@@ -248,7 +248,7 @@ jobs:
           set -o pipefail
           CCACHE_DISABLE=1 make -j $(nproc) ggml-hip 2>&1 | tee metrics.log | sed -e '/Rpass-analysis=kernel-resource-usage/d' -e '/remark:/d' -e '/^$/d'
           mkdir -p ../../hip-baseline-metrics
-          find ggml/src/ggml-hip -type f -name '*.opt.yaml' -exec cp --parents {} ../../hip-baseline-metrics/ \;
+          find llama.cpp/ggml/src/ggml-hip -type f -name '*.opt.yaml' -exec cp --parents {} ../../hip-baseline-metrics/ \;
           cd ..
           set -o pipefail
           find build/ggml/src/ggml-hip -type f -name '*-hip-amdgcn-*.out' -exec /usr/bin/llvm-nm --defined-only --format=posix --print-size --radix=d {} + | awk 'NF == 4 && $2 ~ /^[TtWw]$/ && $4 > 0 { print $1 "\t" $4 }' > ../hip-baseline-metrics/code-sizes.tsv
@@ -263,14 +263,14 @@ jobs:
         run: |
           # The PR optimization records come from the VGPR spill check build above, so
           # this step adds no extra build when the baseline cache hits.
-          python3 scripts/hip/gcn-cdna-metrics.py compare hip-baseline-metrics build/ggml/src/ggml-hip \
+          python3 llama.cpp/scripts/hip/gcn-cdna-metrics.py compare hip-baseline-metrics build/ggml/src/ggml-hip \
             --baseline-sizes hip-baseline-metrics/code-sizes.tsv \
             --dump hip-kernel-metrics-deltas.tsv || check_failed=true
           if [ ! -s hip-kernel-metrics-deltas.tsv ]; then
             echo "Kernel metrics comparison failed before producing a TSV report"
             exit 1
           fi
-          python3 scripts/hip/gcn-cdna-metrics.py report hip-kernel-metrics-deltas.tsv \
+          python3 llama.cpp/scripts/hip/gcn-cdna-metrics.py report hip-kernel-metrics-deltas.tsv \
             -o hip-kernel-metrics-report.md
           sed -i "3i\\- Baseline commit: $BASELINE_SHA\\n- PR merge commit: $PR_SHA" hip-kernel-metrics-report.md
           if [ -n "$check_failed" ]; then

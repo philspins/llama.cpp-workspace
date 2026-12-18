@@ -21,25 +21,25 @@ on:
       - master
     paths: [
       '.github/workflows/server-speculative.yml',
-      'common/speculative.*',
-      'src/models/dflash*.cpp',
-      'src/models/dspark.cpp',
-      'src/models/eagle3.cpp',
-      'src/models/lilicorr.cpp',
-      'src/models/qwen35.cpp',
-      'tools/server/tests/unit/test_spec_methods.py'
+      'llama.cpp/common/speculative.*',
+      'llama.cpp/src/models/dflash*.cpp',
+      'llama.cpp/src/models/dspark.cpp',
+      'llama.cpp/src/models/eagle3.cpp',
+      'llama.cpp/src/models/lilicorr.cpp',
+      'llama.cpp/src/models/qwen35.cpp',
+      'llama.cpp/tools/server/tests/unit/test_spec_methods.py'
     ]
   pull_request:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/server-speculative.yml',
-      'common/speculative.*',
-      'src/models/dflash*.cpp',
-      'src/models/dspark.cpp',
-      'src/models/eagle3.cpp',
-      'src/models/lilicorr.cpp',
-      'src/models/qwen35.cpp',
-      'tools/server/tests/unit/test_spec_methods.py'
+      'llama.cpp/common/speculative.*',
+      'llama.cpp/src/models/dflash*.cpp',
+      'llama.cpp/src/models/dspark.cpp',
+      'llama.cpp/src/models/eagle3.cpp',
+      'llama.cpp/src/models/lilicorr.cpp',
+      'llama.cpp/src/models/qwen35.cpp',
+      'llama.cpp/tools/server/tests/unit/test_spec_methods.py'
     ]
 
 cache-mode: none
@@ -83,10 +83,10 @@ jobs:
 
       - name: Python setup
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           python3 -m venv venv
           source venv/bin/activate
-          pip install -r requirements.txt
+          pip install -r llama.cpp/requirements.txt
 
       - name: Test speculative decoding
         env:
@@ -95,6 +95,6 @@ jobs:
           SPEC_MODEL_DIR: ${{ vars.SPEC_METHOD_MODEL_DIR || '/mnt/cache/spec-models' }}
           N_GPU_LAYERS: 99
         run: |
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           source venv/bin/activate
           PYTEST_WORKERS=1 ./tests.sh -s -v unit/test_spec_methods.py

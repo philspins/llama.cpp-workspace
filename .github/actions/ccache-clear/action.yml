@@ -43,7 +43,7 @@ runs:
     - name: Clear caches
       shell: bash
       run: |
-        bash scripts/ccache-clear.sh \
+        bash llama.cpp/scripts/ccache-clear.sh \
           --key "${{ inputs.key }}" \
           --older "${{ inputs.older }}" \
           --min "${{ inputs.min }}" \

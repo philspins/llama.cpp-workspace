@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-26.04
 
     env:
-      # Sync versions in build-openvino.yml, ci-self-hosted-openvino.yml, release.yml, release-publish.yml, build-cache.yml, .devops/openvino.Dockerfile, docs/backend/OPENVINO.md
+      # Sync versions in build-openvino.yml, ci-self-hosted-openvino.yml, release.yml, release-publish.yml, build-cache.yml, llama.cpp/.devops/openvino.Dockerfile, llama.cpp/docs/backend/OPENVINO.md
       OPENVINO_VERSION_MAJOR: "2026.5"
       OPENVINO_VERSION_FULL: "2026.5.0.23836.73088206582"
 
@@ -74,7 +74,7 @@ jobs:
     runs-on: windows-2022
 
     env:
-      # Sync versions in build-openvino.yml, ci-self-hosted-openvino.yml, release.yml, release-publish.yml, build-cache.yml, .devops/openvino.Dockerfile, docs/backend/OPENVINO.md
+      # Sync versions in build-openvino.yml, ci-self-hosted-openvino.yml, release.yml, release-publish.yml, build-cache.yml, llama.cpp/.devops/openvino.Dockerfile, llama.cpp/docs/backend/OPENVINO.md
       OPENVINO_VERSION_MAJOR: "2026.5"
       OPENVINO_VERSION_FULL: "2026.5.0.23836.73088206582"
 

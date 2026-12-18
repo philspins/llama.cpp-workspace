@@ -7,7 +7,7 @@ on:
       - master
     paths: [
       '.github/workflows/ci-self-hosted-metal.yml',
-      'ci/run.sh',
+      'llama.cpp/ci/run.sh',
       '**/CMakeLists.txt',
       '**/.cmake',
       '**/*.h',
@@ -23,12 +23,12 @@ on:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/ci-self-hosted-metal.yml',
-      'ci/run.sh',
+      'llama.cpp/ci/run.sh',
       '**/CMakeLists.txt',
       '**/.cmake',
-      'ggml/src/*',
-      'ggml/src/ggml-cpu/**',
-      'ggml/src/ggml-metal/**'
+      'llama.cpp/ggml/src/*',
+      'llama.cpp/ggml/src/ggml-cpu/**',
+      'llama.cpp/ggml/src/ggml-metal/**'
     ]
 
 cache-mode: none
@@ -60,4 +60,4 @@ jobs:
       - name: Test
         id: ggml-ci
         run: |
-          GG_BUILD_METAL=1 bash ./ci/run.sh ~/results/llama.cpp/$RUNNER_NAME ~/mnt/llama.cpp
+          GG_BUILD_METAL=1 bash ./llama.cpp/ci/run.sh ~/results/llama.cpp/$RUNNER_NAME ~/mnt/llama.cpp

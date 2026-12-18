@@ -258,6 +258,25 @@ curl.exe http://localhost:9000/v1/chat/completions -H "Content-Type: application
   -d '{\"messages\":[{\"role\":\"user\",\"content\":\"Say hello in five words.\"}],\"max_tokens\":200}'
 ```
 
+### 7b. Tune the Qwen4 server settings (iGPU)
+
+Close other heavy apps first (free RAM matters: the iGPU's memory *is* system RAM) and stop any
+`llama-server`. Results go to `intel\bench-results\` (git-ignored). Both scripts stop a test if free RAM
+falls below `-MinFreeRamMiB` (default 1500), because running out of RAM froze this PC before.
+
+```powershell
+.\intel\bench.ps1 -DryRun                    # show the llama-bench commands, run nothing
+.\intel\bench.ps1                            # sweep -CpuMoeLayers, -UBatch, -Threads, -CacheType; prints the winner
+.\intel\find-max-ctx.ps1 -CpuMoeLayers <n> -UBatch <n> -Threads <n>   # largest -Ctx that fits with those
+.\intel\launch-qwen.ps1 -Ctx <n> -Parallel 1 -CpuMoeLayers <n> -UBatch <n> -Threads <n>
+.\intel\bench.ps1 -Mode server               # confirm with the running server (prompt speed, cache reuse)
+```
+
+These mirror `nvidia\bench.ps1` and `nvidia\find-max-ctx.ps1`, with GPU memory read from the Windows
+"GPU Adapter Memory / Shared Usage" counter instead of `nvidia-smi`, and the limit set by
+`-GpuLimitMiB` (16384) rather than a VRAM size. The sweep's KV-memory projection is an estimate;
+`find-max-ctx.ps1` measures the real server.
+
 ## 8. Benchmarks
 
 Measured 2026-12-05 on the reference machine (plugged in), upstream `2ed8d09`, SYCL AOT build

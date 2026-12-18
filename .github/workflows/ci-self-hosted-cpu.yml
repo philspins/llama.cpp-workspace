@@ -7,7 +7,7 @@ on:
       - master
     paths: [
       '.github/workflows/ci-self-hosted-cpu.yml',
-      'ci/run.sh',
+      'llama.cpp/ci/run.sh',
       '**/CMakeLists.txt',
       '**/.cmake',
       '**/*.h',
@@ -20,11 +20,11 @@ on:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/ci-self-hosted-cpu.yml',
-      'ci/run.sh',
+      'llama.cpp/ci/run.sh',
       '**/CMakeLists.txt',
       '**/.cmake',
-      'ggml/src/*',
-      'ggml/src/ggml-cpu/**'
+      'llama.cpp/ggml/src/*',
+      'llama.cpp/ggml/src/ggml-cpu/**'
     ]
 
 cache-mode: none
@@ -69,7 +69,7 @@ jobs:
       - name: Test
         id: ggml-ci
         run: |
-          LLAMA_ARG_THREADS=$(nproc) GG_BUILD_HIGH_PERF=1 GG_BUILD_EXTRA_TESTS_0=1 bash ./ci/run.sh "$RUNNER_TEMP/results/llama.cpp" "$RUNNER_TEMP/mnt/llama.cpp"
+          LLAMA_ARG_THREADS=$(nproc) GG_BUILD_HIGH_PERF=1 GG_BUILD_EXTRA_TESTS_0=1 bash ./llama.cpp/ci/run.sh "$RUNNER_TEMP/results/llama.cpp" "$RUNNER_TEMP/mnt/llama.cpp"
 
       - name: ccache-buckets-save
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
@@ -124,7 +124,7 @@ jobs:
           GG_BUILD_HIGH_PERF=1 \
           GG_BUILD_NO_BF16=1 \
           GG_BUILD_EXTRA_TESTS_0=1 \
-          bash ./ci/run.sh ~/results/llama.cpp ~/mnt/llama.cpp
+          bash ./llama.cpp/ci/run.sh ~/results/llama.cpp ~/mnt/llama.cpp
 
   # TODO: provision AMX-compatible machine
   #cpu-amx:
@@ -138,4 +138,4 @@ jobs:
   #    - name: Test
   #      id: ggml-ci
   #      run: |
-  #        bash ./ci/run.sh ~/results/llama.cpp ~/mnt/llama.cpp
+  #        bash ./llama.cpp/ci/run.sh ~/results/llama.cpp ~/mnt/llama.cpp

@@ -6,15 +6,15 @@ on:
     branches:
       - master
     paths: [
-      'vendor/**',
-      'scripts/sync_vendor.py'
+      'llama.cpp/vendor/**',
+      'llama.cpp/scripts/sync_vendor.py'
     ]
 
   pull_request:
     types: [opened, synchronize, reopened]
     paths: [
-      'vendor/**',
-      'scripts/sync_vendor.py'
+      'llama.cpp/vendor/**',
+      'llama.cpp/scripts/sync_vendor.py'
     ]
 
 cache-mode: none
@@ -39,7 +39,7 @@ jobs:
       - name: Run vendor sync
         run: |
           set -euo pipefail
-          python3 scripts/sync_vendor.py
+          python3 llama.cpp/scripts/sync_vendor.py
 
       - name: Check for changes
         run: |
@@ -49,7 +49,7 @@ jobs:
           if [ -n "$changed" ]; then
             echo "Vendor sync modified files:"
             echo "$changed" | awk '{ print $2 }' | sed '/^$/d'
-            echo "Failing because vendor files mismatch. Please update scripts/sync_vendor.py"
+            echo "Failing because vendor files mismatch. Please update llama.cpp/scripts/sync_vendor.py"
             exit 1
           else
             echo "Vendor files are up-to-date."

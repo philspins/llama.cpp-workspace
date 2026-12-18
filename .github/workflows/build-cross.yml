@@ -8,8 +8,8 @@ on:
       - master
     paths: [
       '.github/workflows/build-cross.yml',
-      'ggml/src/spacemit/*',
-      'ggml/src/arch/loongarch/*'
+      'llama.cpp/ggml/src/spacemit/*',
+      'llama.cpp/ggml/src/arch/loongarch/*'
     ]
   # run once every week
   schedule:

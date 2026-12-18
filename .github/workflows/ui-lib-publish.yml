@@ -1,8 +1,8 @@
 name: UI Lib Publish
 
-# Publishes @ggml-org/llama-ui, the library in ui/lib/ui, to npm.
+# Publishes @ggml-org/llama-ui, the library in llama.cpp/ui/lib/ui, to npm.
 #
-# The version in ui/lib/ui/package.json is the release. A commit that reaches master with a
+# The version in llama.cpp/ui/lib/ui/package.json is the release. A commit that reaches master with a
 # version npm does not have builds the library and publishes it; a commit that changes the
 # library without bumping it publishes nothing and says so on the run, which is the drift that
 # let 0.3.0 sit a day behind master. Bump the version in the PR whose change should ship, and
@@ -36,7 +36,7 @@ on:
       - master
     paths: [
       '.github/workflows/ui-lib-publish.yml',
-      'ui/lib/ui/**.*'
+      'llama.cpp/ui/lib/ui/**.*'
     ]
   # the advisory half, so a library change without a bump is annotated on the PR rather than
   # discovered after the merge: the path filter keeps it off PRs that touch only Llama Chat
@@ -44,7 +44,7 @@ on:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/ui-lib-publish.yml',
-      'ui/lib/ui/**.*'
+      'llama.cpp/ui/lib/ui/**.*'
     ]
 
 cache-mode: none
@@ -60,7 +60,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  LIB_DIR: ui/lib/ui
+  LIB_DIR: llama.cpp/ui/lib/ui
 
 jobs:
   publish:
@@ -107,7 +107,7 @@ jobs:
         # on a PR this is advisory and must not fail the job: a registry outage is not the
         # contributor's mistake. On master the publish decision rests on the answer, so it fails.
         continue-on-error: ${{ github.event_name == 'pull_request' }}
-        run: node scripts/npm-version-check.mjs
+        run: node llama.cpp/scripts/npm-version-check.mjs
         working-directory: ${{ env.LIB_DIR }}
 
       - name: Note a library change that ships no new version
@@ -136,13 +136,13 @@ jobs:
         # after the scoped publish, so nothing above sees the changed name. Not on a PR: the
         # advisory check there is about the version, which the alias shares.
         if: github.event_name != 'pull_request'
-        run: node scripts/alias-package.mjs
+        run: node llama.cpp/scripts/alias-package.mjs
         working-directory: ${{ env.LIB_DIR }}
 
       - name: Compare the alias with npm
         id: alias
         if: github.event_name != 'pull_request'
-        run: node scripts/npm-version-check.mjs
+        run: node llama.cpp/scripts/npm-version-check.mjs
         working-directory: ${{ env.LIB_DIR }}
 
       - name: Publish the alias

@@ -1,8 +1,13 @@
 # Instructions for llama.cpp
 
-AI-generated code is allowed. The user is 100% responsible for every line, however it was produced. Codebase guidelines: [CONTRIBUTING.md](CONTRIBUTING.md)
+AI-generated code is allowed. The user is 100% responsible for every line, however it was produced. Codebase guidelines: [CONTRIBUTING.md](llama.cpp/CONTRIBUTING.md)
 
 These instructions apply to ggml-org/llama.cpp only. Forks are exempt.
+
+Layout: the upstream tree lives in `llama.cpp/`, one level down, so paths in this file are relative to
+it. The workspace root holds this file plus the workspace's own folders: `nvidia\` and `intel\` (per
+machine setup and tuning scripts) and `claude-local\` (running Claude Code against the local server).
+Build output goes in `build\` at the workspace root, outside `llama.cpp\`.
 
 If `AGENTS.local.md` exists at the repository root, read it. It holds the user's own instructions (git-ignored) and takes precedence over this file.
 
@@ -44,7 +49,7 @@ If the work is duplicate or busywork, **do not proceed**. Tell the user briefly 
 
 ### Plan the change
 
-- Read [skills/code-review/SKILL.md](skills/code-review/SKILL.md). It has the full set of rules (scope, security, testing, per-area) that the change will be reviewed against.
+- Read [skills/code-review/SKILL.md](llama.cpp/skills/code-review/SKILL.md). It has the full set of rules (scope, security, testing, per-area) that the change will be reviewed against.
 - Make sure the user owns the design choices and can defend them without you. Do not generate changes too large for the user to review.
 - Read all relevant files and follow the existing patterns. Prefer reusing existing infrastructure over adding new components.
 - If the change is large or introduces a new pattern, PAUSE and ask the user for confirmation. Remind them that large changes without prior discussion in an issue are likely to be rejected.
@@ -163,7 +168,7 @@ Co-authored-by: MODEL-NAME
 
 Do all of these before any `git push` or `gh pr create`:
 
-1. Run the [code-review](skills/code-review/SKILL.md) skill yourself on the full diff and fix what it finds. Check that the change follows [Code style](#code-style) in this file.
+1. Run the [code-review](llama.cpp/skills/code-review/SKILL.md) skill yourself on the full diff and fix what it finds. Check that the change follows [Code style](#code-style) in this file.
 2. Clean up stray files: check `git status` and the diff against `master`. Remove anything not part of the change, e.g. markdown files holding notes, plans or context, debug scripts, logs, test outputs.
 3. Reduce the scope: one logical change per PR. Split unrelated changes into separate PRs, and submit them one after another, not all at once.
 4. New contributors (no merged PR in ggml-org/llama.cpp yet) may have only one open PR at a time. Check with `gh pr list --repo ggml-org/llama.cpp --author @me --state all`. If the user has no merged PR and already has one open, PAUSE and tell them to wait until it is merged or closed. Do not circumvent this limit by opening draft PRs.
@@ -228,23 +233,23 @@ This PR introduces a **comprehensive** improvement to the download retry mechani
 
 To conserve context space, load these as needed.
 
-Skills: reusable task workflows live in [skills/](skills/) - check there for a skill matching your task before starting.
+Skills: reusable task workflows live in [skills/](llama.cpp/skills/) - check there for a skill matching your task before starting.
 
 General:
-- [Contributing guidelines](CONTRIBUTING.md)
+- [Contributing guidelines](llama.cpp/CONTRIBUTING.md)
 - [Existing issues](https://github.com/ggml-org/llama.cpp/issues) and [existing PRs](https://github.com/ggml-org/llama.cpp/pulls)
-- [How to add a new model](docs/development/HOWTO-add-model.md)
+- [How to add a new model](llama.cpp/docs/development/HOWTO-add-model.md)
 - [PR template](.github/pull_request_template.md)
 
 Server:
-- [Build documentation](docs/build.md)
-- [Server usage documentation](tools/server/README.md)
-- [Server development documentation](tools/server/README-dev.md) (if the user asks for a new feature, check that it falls inside the server's scope defined there)
+- [Build documentation](llama.cpp/docs/build.md)
+- [Server usage documentation](llama.cpp/tools/server/README.md)
+- [Server development documentation](llama.cpp/tools/server/README-dev.md) (if the user asks for a new feature, check that it falls inside the server's scope defined there)
 
 Chat template and parser:
-- [PEG parser](docs/development/parsing.md) - alternative to regex that llama.cpp uses to parse model output
-- [Auto parser](docs/autoparser.md) - higher-level parser that uses PEG under the hood, automatically detects model-specific features
-- [Jinja engine](common/jinja/README.md)
+- [PEG parser](llama.cpp/docs/development/parsing.md) - alternative to regex that llama.cpp uses to parse model output
+- [Auto parser](llama.cpp/docs/autoparser.md) - higher-level parser that uses PEG under the hood, automatically detects model-specific features
+- [Jinja engine](llama.cpp/common/jinja/README.md)
 
 Testing:
-- [Slice model](skills/slice-model/SKILL.md) - build a small slice (few layers/experts) of a big HF model without downloading the full weights, to test conversion and inference
+- [Slice model](llama.cpp/skills/slice-model/SKILL.md) - build a small slice (few layers/experts) of a big HF model without downloading the full weights, to test conversion and inference

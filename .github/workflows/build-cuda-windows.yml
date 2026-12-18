@@ -45,7 +45,7 @@ jobs:
             defines: ''
           - cuda: '13.5'
             arch: arm64
-            defines: '-DCMAKE_TOOLCHAIN_FILE=cmake/arm64-windows-msvc-cuda.cmake'
+            defines: '-DCMAKE_TOOLCHAIN_FILE=llama.cpp/cmake/arm64-windows-msvc-cuda.cmake'
 
     steps:
       - name: Clone
@@ -73,7 +73,7 @@ jobs:
         shell: cmd
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch == 'x64' && 'x64' || 'amd64_arm64' }}
-          cmake -S . -B build -G "Ninja Multi-Config" ^
+          cmake -S llama.cpp -B build -G "Ninja Multi-Config" ^
             -DGGML_BACKEND_DL=ON ^
             -DGGML_NATIVE=OFF ^
             -DGGML_CPU=OFF ^
@@ -169,7 +169,7 @@ jobs:
       - name: Build
         id: cmake_build
         run: |
-          cmake -G "Unix Makefiles" -B build -S . `
+          cmake -G "Unix Makefiles" -B build -S llama.cpp `
             -DCMAKE_PREFIX_PATH="${env:HIP_PATH}" `
             -DCMAKE_C_COMPILER="${env:HIP_PATH}\lib\llvm\bin\clang.exe" `
             -DCMAKE_CXX_COMPILER="${env:HIP_PATH}\lib\llvm\bin\clang++.exe" `

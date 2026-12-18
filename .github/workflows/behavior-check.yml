@@ -73,7 +73,7 @@ jobs:
         run: |
           python3 -m venv .venv
           source .venv/bin/activate
-          pip install -r requirements/requirements-convert_hf_to_gguf.txt
+          pip install -r llama.cpp/requirements/requirements-convert_hf_to_gguf.txt
 
       - name: ccache-buckets-restore
         uses: ./.github/actions/ccache-buckets
@@ -138,7 +138,7 @@ jobs:
         run: |
           python3 -m venv .venv
           source .venv/Scripts/activate
-          pip install -r requirements/requirements-convert_hf_to_gguf.txt
+          pip install -r llama.cpp/requirements/requirements-convert_hf_to_gguf.txt
 
       - name: Install LLVM
         run: |
@@ -151,7 +151,7 @@ jobs:
         run: |
           call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
           cmake -B build -G "Ninja Multi-Config" ^
-            -DCMAKE_TOOLCHAIN_FILE=cmake/x64-windows-llvm.cmake ^
+            -DCMAKE_TOOLCHAIN_FILE=llama.cpp/cmake/x64-windows-llvm.cmake ^
             -DCMAKE_BUILD_TYPE=Release ^
             -DGGML_NATIVE=OFF ^
             -DGGML_BACKEND_DL=OFF

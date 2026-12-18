@@ -7,7 +7,7 @@ on:
       - master
     paths: [
       '.github/workflows/ci-self-hosted-kleidiai.yml',
-      'ci/run.sh',
+      'llama.cpp/ci/run.sh',
       '**/CMakeLists.txt',
       '**/.cmake',
       '**/*.h',
@@ -20,11 +20,11 @@ on:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/ci-self-hosted-kleidiai.yml',
-      'ci/run.sh',
+      'llama.cpp/ci/run.sh',
       '**/CMakeLists.txt',
       '**/.cmake',
-      'ggml/src/*',
-      'ggml/src/ggml-cpu/**'
+      'llama.cpp/ggml/src/*',
+      'llama.cpp/ggml/src/ggml-cpu/**'
     ]
 
 cache-mode: none
@@ -86,4 +86,4 @@ jobs:
           GG_BUILD_KLEIDIAI=1 \
           GG_BUILD_EXTRA_TESTS_0=1 \
           GG_BUILD_HIGH_PERF=1 \
-          bash ./ci/run.sh ~/results/llama.cpp ~/mnt/llama.cpp
+          bash ./llama.cpp/ci/run.sh ~/results/llama.cpp ~/mnt/llama.cpp

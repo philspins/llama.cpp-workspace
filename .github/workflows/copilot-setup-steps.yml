@@ -55,4 +55,4 @@ jobs:
         run: |
           python3 -m venv .venv
           source .venv/bin/activate
-          pip install -r requirements/requirements-all.txt -r tools/server/tests/requirements.txt
+          pip install -r llama.cpp/requirements/requirements-all.txt -r llama.cpp/tools/server/tests/requirements.txt

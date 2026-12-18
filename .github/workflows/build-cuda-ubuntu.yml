@@ -21,7 +21,7 @@ on:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/build-cuda-ubuntu.yml',
-      'ggml/src/ggml-cuda/**'
+      'llama.cpp/ggml/src/ggml-cuda/**'
     ]
 
 cache-mode: none
@@ -74,7 +74,7 @@ jobs:
       - name: Build with CMake
         # TODO: Drop GGML_CUDA_CCCL_VERSION when this job uses CTK >= 13.5, which bundles CCCL >= 3.5.
         run: |
-          cmake -S . -B build -G Ninja \
+          cmake -S llama.cpp -B build -G Ninja \
             -DLLAMA_FATAL_WARNINGS=ON \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_CUDA_ARCHITECTURES=89-real \
@@ -129,7 +129,7 @@ jobs:
       - name: Build with native CMake HIP support
         id: cmake_build
         run: |
-          cmake -B build -S . \
+          cmake -B build -S llama.cpp \
             -DCMAKE_HIP_COMPILER="$(hipconfig -l)/clang" \
             -DGPU_TARGETS="gfx1030" \
             -DGGML_HIP=ON
@@ -180,7 +180,7 @@ jobs:
       - name: Build with native CMake MUSA support
         id: cmake_build
         run: |
-          cmake -B build -S . \
+          cmake -B build -S llama.cpp \
             -DGGML_MUSA=ON \
             -DMUSA_ARCHITECTURES=31
           cmake --build build --config Release -j $(nproc)

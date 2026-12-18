@@ -7,14 +7,14 @@ on:
       - master
     paths: [
       '.github/workflows/build-webgpu.yml',
-      'ggml/src/ggml-webgpu/**'
+      'llama.cpp/ggml/src/ggml-webgpu/**'
     ]
 
   pull_request:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/build-webgpu.yml',
-      'ggml/src/ggml-webgpu/**'
+      'llama.cpp/ggml/src/ggml-webgpu/**'
     ]
 
 cache-mode: none
@@ -51,7 +51,7 @@ jobs:
 
       - name: Check formatting
         run: |
-          find ggml/src/ggml-webgpu \
+          find llama.cpp/ggml/src/ggml-webgpu \
             -type f \( -name '*.cpp' -o -name '*.hpp' -o -name '*.h' \) \
             -print0 |
             xargs -0 clang-format-22 --dry-run --Werror

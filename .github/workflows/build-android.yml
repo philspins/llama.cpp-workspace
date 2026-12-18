@@ -18,7 +18,7 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - '.github/workflows/build-android.yml'
-      - 'examples/llama.android/**'
+      - 'llama.cpp/examples/llama.android/**'
 
 cache-mode: none
 permissions:
@@ -60,7 +60,7 @@ jobs:
 
       - name: Build
         run: |
-          cd examples/llama.android
+          cd llama.cpp/examples/llama.android
           ./gradlew build --no-daemon
 
   ndk:

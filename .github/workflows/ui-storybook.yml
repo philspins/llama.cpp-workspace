@@ -1,6 +1,6 @@
 name: UI Storybook
 
-# Builds Llama UI and Llama Chat's Storybook (ui/apps/chat) and publishes it to its Hugging Face Space
+# Builds Llama UI and Llama Chat's Storybook (llama.cpp/ui/apps/chat) and publishes it to its Hugging Face Space
 # whenever the UI changes on master, so the Space always shows the latest build.
 
 on:
@@ -10,8 +10,8 @@ on:
       - master
     paths: [
       '.github/workflows/ui-storybook.yml',
-      'ui/apps/chat/**',
-      'ui/lib/ui/**'
+      'llama.cpp/ui/apps/chat/**',
+      'llama.cpp/ui/lib/ui/**'
     ]
 
 cache-mode: none
@@ -44,15 +44,15 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-        working-directory: ui/apps/chat
+        working-directory: llama.cpp/ui/apps/chat
 
       - name: Build Storybook
         run: npm run build-storybook
-        working-directory: ui/apps/chat
+        working-directory: llama.cpp/ui/apps/chat
 
       - name: Write the Space card
         run: |
-          cat > ui/apps/chat/storybook-static/README.md << EOF
+          cat > llama.cpp/ui/apps/chat/storybook-static/README.md << EOF
           ---
           title: Llama UI Storybook
           emoji: 🦙
@@ -62,7 +62,7 @@ jobs:
           pinned: false
           ---
 
-          The Storybook of Llama UI and Llama Chat, built from [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) (\`ui/apps/chat\`) at ${GITHUB_SHA}.
+          The Storybook of Llama UI and Llama Chat, built from [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) (\`llama.cpp/ui/apps/chat\`) at ${GITHUB_SHA}.
           EOF
 
       - name: Install Hugging Face Hub CLI
@@ -78,7 +78,7 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN_UI_STORYBOOK || secrets.HF_TOKEN_UI_STATIC_OUTPUT }}
         run: |
           # --delete '*' removes files the new build no longer has; the Space's .gitattributes is always kept
-          .venv-hf/bin/hf upload "$HF_SPACE" ui/apps/chat/storybook-static . \
+          .venv-hf/bin/hf upload "$HF_SPACE" llama.cpp/ui/apps/chat/storybook-static . \
             --repo-type space \
             --delete '*' \
             --commit-message "Storybook from ggml-org/llama.cpp@${GITHUB_SHA::10}"

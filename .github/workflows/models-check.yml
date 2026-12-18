@@ -7,30 +7,30 @@ on:
       - master
     paths: [
       '.github/workflows/models-check.yml',
-      'ggml/**',
-      'tests/fusion/**',
-      'tests/test-fusion.cpp',
-      'tests/test-llama-archs.cpp',
-      'tools/rpc/**',
-      'src/llama-graph*',
-      'src/llama-kv-cache*',
-      'src/llama-model*',
-      'src/models/**'
+      'llama.cpp/ggml/**',
+      'llama.cpp/tests/fusion/**',
+      'llama.cpp/tests/test-fusion.cpp',
+      'llama.cpp/tests/test-llama-archs.cpp',
+      'llama.cpp/tools/rpc/**',
+      'llama.cpp/src/llama-graph*',
+      'llama.cpp/src/llama-kv-cache*',
+      'llama.cpp/src/llama-model*',
+      'llama.cpp/src/models/**'
     ]
 
   pull_request:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/models-check.yml',
-      'ggml/**',
-      'tests/fusion/**',
-      'tests/test-fusion.cpp',
-      'tests/test-llama-archs.cpp',
-      'tools/rpc/**',
-      'src/llama-graph*',
-      'src/llama-kv-cache*',
-      'src/llama-model*',
-      'src/models/**'
+      'llama.cpp/ggml/**',
+      'llama.cpp/tests/fusion/**',
+      'llama.cpp/tests/test-fusion.cpp',
+      'llama.cpp/tests/test-llama-archs.cpp',
+      'llama.cpp/tools/rpc/**',
+      'llama.cpp/src/llama-graph*',
+      'llama.cpp/src/llama-kv-cache*',
+      'llama.cpp/src/llama-model*',
+      'llama.cpp/src/models/**'
     ]
 
 cache-mode: none
@@ -112,7 +112,7 @@ jobs:
       # - name: Test fusion
       #   id: test_fusion
       #   run: |
-      #     ./build/bin/test-fusion --models build-ci-models --device CUDA0 --check tests/fusion/CUDA.csv
+      #     ./build/bin/test-fusion --models build-ci-models --device CUDA0 --check llama.cpp/tests/fusion/CUDA.csv
 
       - name: Test archs
         id: test_archs
@@ -157,7 +157,7 @@ jobs:
       - name: Test fusion
         id: test_fusion
         run: |
-          ./build/bin/test-fusion --models build-ci-models --device MTL0 --check tests/fusion/MTL.csv
+          ./build/bin/test-fusion --models build-ci-models --device MTL0 --check llama.cpp/tests/fusion/MTL.csv
 
       - name: Test archs
         id: test_archs
@@ -230,7 +230,7 @@ jobs:
       # - name: Test fusion
       #   id: test_fusion
       #   run: |
-      #     ./build/bin/test-fusion --models build-ci-models --device CUDA0 --check tests/fusion/CUDA.csv
+      #     ./build/bin/test-fusion --models build-ci-models --device CUDA0 --check llama.cpp/tests/fusion/CUDA.csv
 
       - name: Test archs
         id: test_archs
@@ -301,7 +301,7 @@ jobs:
       # - name: Test fusion
       #   id: test_fusion
       #   run: |
-      #     ./build/bin/test-fusion --models build-ci-models --device Vulkan0 --check tests/fusion/Vulkan.csv
+      #     ./build/bin/test-fusion --models build-ci-models --device Vulkan0 --check llama.cpp/tests/fusion/Vulkan.csv
 
       - name: Test KV shift
         id: test_kv_shift
@@ -446,7 +446,7 @@ jobs:
       # - name: Test fusion
       #   id: test_fusion
       #   run: |
-      #     ./build/bin/test-fusion --models build-ci-models --device Vulkan0 --check tests/fusion/Vulkan.csv
+      #     ./build/bin/test-fusion --models build-ci-models --device Vulkan0 --check llama.cpp/tests/fusion/Vulkan.csv
 
       - name: Test archs
         id: test_archs
@@ -528,7 +528,7 @@ jobs:
       # - name: Test fusion
       #   id: test_fusion
       #   run: |
-      #     ./build/bin/test-fusion --models build-ci-models --device WebGPU --check tests/fusion/WebGPU.csv
+      #     ./build/bin/test-fusion --models build-ci-models --device WebGPU --check llama.cpp/tests/fusion/WebGPU.csv
 
       - name: Test archs
         id: test_archs

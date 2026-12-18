@@ -29,6 +29,26 @@ To update llama.cpp, run `install-llama.ps1` again. `nvidia\bin\VERSION.txt` sho
 | `launch-qwen.ps1` | serves Qwen4-35B-A3B-Unbound with the MoE experts split between VRAM and RAM. `-Engram q8` uses the Q8_0 embedding table (download tag `engram-q8`, 20.3 GiB) instead of the IQ4_NL one in part 2. `-Vision q8` loads the vision projector for image input (download tag `mmproj-q8`; on the CPU unless `-VisionOnGpu`) |
 | `bench.ps1` | tunes `launch-qwen.ps1`: `-Mode sweep` (server stopped) runs llama-bench over `-CpuMoeLayers`, `-UBatch`, `-Threads` and `-CacheType` and prints the fastest settings that fit `-ServerCtx`; `-Mode server` times real chat requests against the running server. Results in `bench-results\` |
 | `find-max-ctx.ps1` | finds the largest `-Ctx` that fits with given settings (default: the sweep's fastest) by starting the real server on port 8090 at candidate sizes and filling each context. Server stopped first |
+| `update-hosts.ps1` | writes a `llama.local <ip>` hosts entry from the active network adapter's IP. Run by the scheduled task below |
+| `setup-task.ps1` | registers (or with `-Remove`, deletes) the "Update llama hosts" scheduled task. Run once from an admin PowerShell |
+
+## A name for the server
+
+By default the server listens on 127.0.0.1. To reach it from other machines on the LAN, start it with
+`-ListenHost 0.0.0.0` and use its IP, e.g. `http://192.168.1.50:8080`. With DHCP that IP changes, so
+instead you can give it a name with a hosts entry:
+
+1. Run `.\nvidia\setup-task.ps1` once from an **admin** PowerShell. It registers a task that runs
+   `update-hosts.ps1` at startup and every 5 minutes, so the entry follows the DHCP address.
+2. On this machine, open `http://llama.local:8080` (port as configured with `-Port`).
+
+The hosts file only works on the machine it is written on, and only for plain HTTP by name. Other LAN
+devices would each need their own entry.
+
+**mDNS alternative:** Windows resolves `<hostname>.local` on the LAN without any setup, so from other
+devices you can often just use `http://<computername>.local:8080` (find the name with
+`$env:COMPUTERNAME`). Try that first; use the hosts setup only if it does not resolve, for example on
+a network where mDNS is blocked.
 
 ## Tuning `launch-qwen.ps1` for 12 GB
 
@@ -66,7 +86,8 @@ To re-tune (another GPU, driver or model): `.\nvidia\bench.ps1` for speed, then
   and the embedding override needs `-ot`. For models without such an override, `--fit on` (the
   default when `-ngl` is not given) chooses the GPU/CPU split for you.
 - **Build from source** only if you want to patch llama.cpp: install the CUDA Toolkit and VS 2022
-  Build Tools, then `cmake -B build\ReleaseCUDA -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86` and
+  Build Tools, then from the workspace root (the folder that holds `nvidia\` and `llama.cpp\`):
+  `cmake -S llama.cpp -B build\ReleaseCUDA -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86` and
   `cmake --build build\ReleaseCUDA --config Release`. If the bin folder is not
   `build\ReleaseCUDA\bin`, set `$env:LLAMA_CUDA_BIN` to it. `launch-qwen.ps1` finds the binaries.
 - The Intel laptop needed a local SYCL patch for this model's BF16 depthwise convolution. CUDA's

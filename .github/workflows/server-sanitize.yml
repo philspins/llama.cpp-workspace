@@ -22,7 +22,7 @@ on:
       '**/*.hpp',
       '**/*.c',
       '**/*.cpp',
-      'tools/server/**.*'
+      'llama.cpp/tools/server/**.*'
     ]
 
   pull_request:
@@ -112,14 +112,14 @@ jobs:
       - name: Install Python dependencies
         run: |
           python3 -m venv .venv
-          .venv/bin/pip install -r tools/server/tests/requirements.txt
+          .venv/bin/pip install -r llama.cpp/tools/server/tests/requirements.txt
 
       - name: Tests
         id: server_integration_tests
         if: ${{ (!matrix.disabled_on_pr || !github.event.pull_request) }}
         run: |
           source .venv/bin/activate
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           PYTEST_WORKERS=4 ./tests.sh
 
       - name: Slow tests
@@ -127,5 +127,5 @@ jobs:
         if: ${{ (github.event.schedule || github.event.inputs.slow_tests == 'true') && matrix.build_type == 'Release' }}
         run: |
           source .venv/bin/activate
-          cd tools/server/tests
+          cd llama.cpp/tools/server/tests
           PYTEST_WORKERS=4 SLOW_TESTS=1 ./tests.sh

@@ -7,7 +7,7 @@ on:
       - master
     paths: [
       '.github/workflows/ci-self-hosted-openvino.yml',
-      'ci/run.sh',
+      'llama.cpp/ci/run.sh',
       '**/CMakeLists.txt',
       '**/.cmake',
       '**/*.h',
@@ -20,14 +20,14 @@ on:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/ci-self-hosted-openvino.yml',
-      'ci/run.sh',
-      'CMakeLists.txt',
-      'ggml/CMakeLists.txt',
-      'tests/CMakeLists.txt',
+      'llama.cpp/ci/run.sh',
+      'llama.cpp/CMakeLists.txt',
+      'llama.cpp/ggml/CMakeLists.txt',
+      'llama.cpp/tests/CMakeLists.txt',
       '**/.cmake',
-      'ggml/src/*',
-      'ggml/src/ggml-cpu/**',
-      'ggml/src/ggml-openvino/**'
+      'llama.cpp/ggml/src/*',
+      'llama.cpp/ggml/src/ggml-cpu/**',
+      'llama.cpp/ggml/src/ggml-openvino/**'
     ]
 
 cache-mode: none
@@ -53,7 +53,7 @@ jobs:
     timeout-minutes: 120
 
     env:
-      # Sync versions in build-openvino.yml, ci-self-hosted-openvino.yml, release.yml, release-publish.yml, build-cache.yml, .devops/openvino.Dockerfile, docs/backend/OPENVINO.md
+      # Sync versions in build-openvino.yml, ci-self-hosted-openvino.yml, release.yml, release-publish.yml, build-cache.yml, llama.cpp/.devops/openvino.Dockerfile, llama.cpp/docs/backend/OPENVINO.md
       OPENVINO_VERSION_MAJOR: "2026.5"
       OPENVINO_VERSION_FULL: "2026.5.0.23836.73088206582"
 
@@ -80,4 +80,4 @@ jobs:
         id: ggml-ci
         run: |
           source ./openvino_toolkit/setupvars.sh
-          GG_BUILD_OPENVINO=1 GGML_OPENVINO_DEVICE=GPU GG_BUILD_LOW_PERF=1 bash ./ci/run.sh ~/results/llama.cpp ~/mnt/llama.cpp
+          GG_BUILD_OPENVINO=1 GGML_OPENVINO_DEVICE=GPU GG_BUILD_LOW_PERF=1 bash ./llama.cpp/ci/run.sh ~/results/llama.cpp ~/mnt/llama.cpp

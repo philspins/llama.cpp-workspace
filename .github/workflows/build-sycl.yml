@@ -19,7 +19,7 @@ on:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/build-sycl.yml',
-      'ggml/src/ggml-sycl/**'
+      'llama.cpp/ggml/src/ggml-sycl/**'
     ]
 
 cache-mode: none
@@ -165,8 +165,8 @@ jobs:
       - name: Download & Install oneAPI
         shell: bash
         run: |
-          scripts/install-oneapi.bat $WINDOWS_DLE_URL $WINDOWS_DPCPP_MKL
-          scripts/install-oneapi.bat $WINDOWS_ONEDNN_URL $WINDOWS_DNNL
+          llama.cpp/scripts/install-oneapi.bat $WINDOWS_DLE_URL $WINDOWS_DPCPP_MKL
+          llama.cpp/scripts/install-oneapi.bat $WINDOWS_ONEDNN_URL $WINDOWS_DNNL
 
       - name: Install Level Zero SDK
         shell: pwsh
@@ -187,7 +187,7 @@ jobs:
 
       - name: Build
         id: cmake_build
-        run:  examples/sycl/win-build-sycl.bat
+        run:  llama.cpp/examples/sycl/win-build-sycl.bat
 
       - name: ccache-clear
         uses: ./.github/actions/ccache-clear

@@ -15,7 +15,7 @@ on:
       '**/*.cpp',
       '**/*.wgsl',
       '**/*.tmpl',
-      'ggml/src/ggml-webgpu/wgsl-shaders/embed_wgsl.py'
+      'llama.cpp/ggml/src/ggml-webgpu/wgsl-shaders/embed_wgsl.py'
     ]
 
   pull_request:
@@ -30,7 +30,7 @@ on:
       '**/*.cpp',
       '**/*.wgsl',
       '**/*.tmpl',
-      'ggml/src/ggml-webgpu/wgsl-shaders/embed_wgsl.py'
+      'llama.cpp/ggml/src/ggml-webgpu/wgsl-shaders/embed_wgsl.py'
     ]
 
 cache-mode: none

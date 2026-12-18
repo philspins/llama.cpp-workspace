@@ -29,7 +29,7 @@ jobs:
 
           pairs = re.findall(
               r'case\s+(LLM_ARCH_\w+)\s*:\s*\n\s+return new (llama_model_\w+)\s*\(',
-              open("src/llama-model.cpp").read())
+              open("llama.cpp/src/llama-model.cpp").read())
 
           errors = []
           for arch, cls in pairs:
@@ -46,8 +46,8 @@ jobs:
               elif suffix.lower() != csuffix:
                   errors.append(f"{arch}: arch/class name mismatch, expected class 'llama_model_{suffix.lower()}' but got '{cls}'")
 
-              elif not os.path.isfile(f"src/models/{fname}"):
-                  errors.append(f"{arch}: expects model file name to be src/models/{fname}, but not found")
+              elif not os.path.isfile(f"llama.cpp/src/models/{fname}"):
+                  errors.append(f"{arch}: expects model file name to be llama.cpp/src/models/{fname}, but not found")
 
           if errors:
               print('\n'.join(f"  - {e}" for e in errors)); sys.exit(1)

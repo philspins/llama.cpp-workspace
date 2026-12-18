@@ -19,7 +19,7 @@ on:
     types: [opened, synchronize, reopened]
     paths: [
       '.github/workflows/build-cann.yml',
-      'ggml/src/ggml-cann/**'
+      'llama.cpp/ggml/src/ggml-cann/**'
     ]
 
 cache-mode: none
@@ -97,7 +97,7 @@ jobs:
 #              yum clean all && rm -rf /var/cache/yum
 #              git config --global --add safe.directory "/workspace"
 #              export LD_LIBRARY_PATH=${ASCEND_TOOLKIT_HOME}/lib64:${ASCEND_TOOLKIT_HOME}/$(uname -m)-linux/devlib/:${LD_LIBRARY_PATH}
-#              cmake -S . -B build \
+#              cmake -S llama.cpp -B build \
 #                  -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
 #                  -DGGML_CANN=on \
 #                  -DSOC_TYPE=${SOC_TYPE} \
