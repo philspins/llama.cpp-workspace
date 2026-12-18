@@ -19,8 +19,16 @@
   -LoadMode dio reads weights with direct I/O, so the GPU-bound weights don't also stay in RAM
   (llama.cpp can't unmap them on Windows).
 
+  Engram table precision (-Engram): part 2 of the download holds the per-layer embedding ("engram")
+  table at IQ4_NL. -Engram q8 swaps in the publisher's standalone Q8_0 table (20.3 GiB, download with
+  .\nvidia\download-models.ps1 -Only engram-q8) via --ple; llama.cpp then skips part 2, so it can stay
+  in the same folder. The table is CPU-side and read lazily from disk either way, so Q8_0 needs no
+  extra VRAM; it trades disk space (and some file cache) for less quantization error.
+
 .EXAMPLE
   .\nvidia\launch-qwen.ps1
+  .\nvidia\launch-qwen.ps1 -Engram q8                  # higher-precision Q8_0 embedding table
+  .\nvidia\launch-qwen.ps1 -Vision q8                  # accept images (projector on the CPU)
   .\nvidia\launch-qwen.ps1 -CpuMoeLayers 16 -Ctx 32768
   .\nvidia\launch-qwen.ps1 -Parallel 1                 # one client (e.g. Claude Code): keeps its prompt cache
   .\nvidia\launch-qwen.ps1 -Extra '--temp','0.6'
@@ -36,8 +44,21 @@ param(
     [int]$Parallel = 0,
     # CPU threads for the CPU-side experts. 0 = llama.cpp default. Physical-core count is usually best.
     [int]$Threads = 0,
+    # Prompt-processing micro-batch (-ub). 0 = llama.cpp default (512). Bigger reads prompts faster but
+    # needs a bigger compute buffer in VRAM. .\nvidia\bench.ps1 measures it.
+    [int]$UBatch = 0,
+    # KV cache type. f16 is slightly faster and more precise but uses twice the VRAM per token of context.
+    [ValidateSet('q8_0', 'f16')][string]$CacheType = 'q8_0',
     # Host to listen on. Use 0.0.0.0 to reach the server from other machines on the LAN.
     [string]$ListenHost = '127.0.0.1',
+    # Embedding (engram) table: iq4nl = the one in part 2 (default), q8 = standalone Q8_0 table.
+    [ValidateSet('iq4nl', 'q8')][string]$Engram = 'iq4nl',
+    # Image input: vision projector (mmproj) to load. none = text only (image requests fail with HTTP 500).
+    # Download with .\nvidia\download-models.ps1 -Only mmproj-q8 (586 MiB) or mmproj-bf16 (861 MiB).
+    [ValidateSet('none', 'q8', 'bf16')][string]$Vision = 'none',
+    # Put the projector on the GPU (faster image encoding, but ~0.6-0.9 GiB more VRAM plus its compute
+    # buffer). By default it runs on the CPU so it can't push the model or a large -Ctx out of VRAM.
+    [switch]$VisionOnGpu,
     # Any other llama-server arguments.
     [string[]]$Extra = @()
 )
@@ -46,8 +67,21 @@ param(
 
 $model = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00001-of-00002.gguf'
 $part2 = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00002-of-00002.gguf'
-foreach ($f in $model, $part2) {
-    if (-not (Test-Path -LiteralPath $f)) { throw "Missing $f - run .\nvidia\download-models.ps1 -Only moe" }
+$engramQ8 = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-engram-Q8_0.gguf_file'
+if (-not (Test-Path -LiteralPath $model)) { throw "Missing $model - run .\nvidia\download-models.ps1 -Only moe" }
+if ($Engram -eq 'q8') {
+    if (-not (Test-Path -LiteralPath $engramQ8) -or (Get-Item -LiteralPath $engramQ8).Length -ne 21760487616) {
+        throw "Missing or incomplete $engramQ8 - run .\nvidia\download-models.ps1 -Only engram-q8"
+    }
+} elseif (-not (Test-Path -LiteralPath $part2)) {
+    throw "Missing $part2 - run .\nvidia\download-models.ps1 -Only moe"
+}
+if ($Vision -ne 'none') {
+    $mmproj = Join-Path $ModelsDir @{ q8 = 'mmproj-Q8_0.gguf'; bf16 = 'mmproj-BF16.gguf' }[$Vision]
+    $mmprojSize = @{ q8 = 614194752; bf16 = 902822592 }[$Vision]
+    if (-not (Test-Path -LiteralPath $mmproj) -or (Get-Item -LiteralPath $mmproj).Length -ne $mmprojSize) {
+        throw "Missing or incomplete $mmproj - run .\nvidia\download-models.ps1 -Only mmproj-$Vision"
+    }
 }
 $exe = Find-LlamaExe 'llama-server'
 
@@ -60,15 +94,23 @@ $serverArgs = @(
     '--load-mode', $LoadMode,
     '--lazy-mode', 'on',                 # embedding rows read on demand via their own mapping
     '-fa', 'on',                         # flash attention: needed for the quantized V cache, and faster on Ampere
-    '-ctk', 'q8_0', '-ctv', 'q8_0',      # quantized KV cache: about half the memory of f16
+    '-ctk', $CacheType, '-ctv', $CacheType,   # q8_0 (default): about half the memory of f16
     '--jinja',
+    # The GGUF's template with Claude Code's effort levels (medium, max, minimal) mapped to ones it accepts
+    '--chat-template-file', (Join-Path (Split-Path -Parent $PSScriptRoot) 'claude-local\qwen4-chat-template.jinja'),
     '--ctx-size', $Ctx,
     '--temp', '0.7', '--top-p', '0.95', '--top-k', '20', '--repeat-penalty', '1.0',
     '--host', $ListenHost, '--port', $Port
 )
+if ($Engram -eq 'q8') { $serverArgs += '--ple', $engramQ8 }   # replaces the IQ4_NL table in part 2
+if ($Vision -ne 'none') {
+    $serverArgs += '--mmproj', $mmproj
+    if (-not $VisionOnGpu) { $serverArgs += '--no-mmproj-offload' }
+}
 if ($CpuMoeLayers -gt 0) { $serverArgs += '--n-cpu-moe', $CpuMoeLayers }
 if ($Parallel -gt 0) { $serverArgs += '-np', $Parallel }
 if ($Threads -gt 0) { $serverArgs += '-t', $Threads }
+if ($UBatch -gt 0) { $serverArgs += '-ub', $UBatch, '-b', [Math]::Max(2048, $UBatch) }
 $serverArgs += $Extra
 
 Write-Host "Command: $exe $($serverArgs -join ' ')"
