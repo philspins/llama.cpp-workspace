@@ -132,6 +132,17 @@ const FLAGS: Record<string, string> = {
 	cacheTypeV: '-ctv'
 };
 
+const BENCH_FLAGS: Record<string, string> = {
+	gpuLayers: '-ngl',
+	cpuMoeLayers: '-ncmoe',
+	threads: '-t',
+	batch: '-b',
+	ubatch: '-ub',
+	flashAttn: '-fa',
+	cacheTypeK: '-ctk',
+	cacheTypeV: '-ctv'
+};
+
 // The build flavor that suits the first real GPU; Vulkan needs no extra runtime.
 function recommendedVariant(variants: string[], hardware: HardwareInfo): string | null {
 	const vendors = new Set(hardware.gpus.map((gpu) => gpu.vendor));
@@ -242,5 +253,46 @@ export const llamaCppAdapter: EngineAdapter = {
 		return args;
 	},
 
-	healthUrl: (port) => `http://127.0.0.1:${port}/health`
+	healthUrl: (port) => `http://127.0.0.1:${port}/health`,
+	chatUrl: (port) => `http://127.0.0.1:${port}/v1/chat/completions`,
+
+	nativeBench: {
+		exe: 'llama-bench.exe',
+
+		// context size and slots do not exist in llama-bench
+		buildArgs({ model, params }, sizes) {
+			const args = [
+				'-m',
+				model.files[0].path,
+				'-o',
+				'jsonl',
+				'-r',
+				String(sizes.repetitions),
+				'-p',
+				String(sizes.promptTokens),
+				'-n',
+				String(sizes.genTokens)
+			];
+			for (const [key, flag] of Object.entries(BENCH_FLAGS)) {
+				const value = params[key];
+				if (value !== null && value !== undefined) args.push(flag, String(value));
+			}
+			return args;
+		},
+
+		// one JSON line for the prompt test (n_gen 0) and one for the generation test (n_prompt 0)
+		parse(stdout) {
+			let promptTps: number | null = null;
+			let genTps: number | null = null;
+			for (const line of stdout.split(/\r?\n/)) {
+				if (!line.startsWith('{')) continue;
+				const row = JSON.parse(line) as { n_prompt?: number; n_gen?: number; avg_ts?: number };
+				if (typeof row.avg_ts !== 'number') continue;
+				if ((row.n_prompt ?? 0) > 0 && (row.n_gen ?? 0) === 0) promptTps = row.avg_ts;
+				if ((row.n_gen ?? 0) > 0 && (row.n_prompt ?? 0) === 0) genTps = row.avg_ts;
+			}
+			if (promptTps === null || genTps === null) throw new Error('llama-bench printed no results');
+			return { promptTps, genTps };
+		}
+	}
 };

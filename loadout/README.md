@@ -11,8 +11,9 @@ It is being built in phases. Working today:
 - Downloads: queue with pause, resume and cancel, SHA-256 check against Hugging Face, files stored in `<model folder>\<owner>\<repo>\`
 - Engines: finds llama.cpp builds you already have (`nvidia\bin`, `build\Release*\bin`, `LLAMA_CUDA_BIN`, folders added in Settings) and installs releases from GitHub, checked against the published SHA-256
 - Run: launch a model with a chosen engine build and parameters, see the command, the live log and the endpoint URL, stop it
+- Benchmarks: measure prompt and generation speed either through the engine's server (also gives time to first token and load time) or with `llama-bench`, one at a time and cancelable; every result is kept with its full parameter set and compared on the Benchmarks page
 
-Still to come: the Strata and Magnitude engines, benchmarks, estimates and the optimizer.
+Still to come: the Strata and Magnitude engines, estimates and the optimizer.
 
 ## Run it
 

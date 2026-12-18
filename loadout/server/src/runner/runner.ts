@@ -1,7 +1,17 @@
-import { type LaunchRequest, type RunSnapshot, type RunState, RunStatus } from '@loadout/shared';
+import {
+	type EngineInstall,
+	type LaunchRequest,
+	type LocalModel,
+	type ModelFile,
+	type ParamValues,
+	type RunSnapshot,
+	type RunState,
+	RunStatus
+} from '@loadout/shared';
 import { type ChildProcess, spawn } from 'node:child_process';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import type { EngineAdapter } from '../engines/adapter.ts';
 import { splitArgs, validateParams } from '../engines/params.ts';
 import type { EngineService } from '../engines/service.ts';
 import { badRequest, HttpError } from '../errors.ts';
@@ -32,6 +42,16 @@ export interface RunnerDeps {
 	getPort: () => number;
 }
 
+export interface ResolvedLaunch {
+	adapter: EngineAdapter;
+	install: EngineInstall;
+	model: LocalModel;
+	sidecars: ModelFile[];
+	params: ParamValues;
+	extraArgs: string;
+	extra: string[];
+}
+
 const quote = (arg: string) => (/[\s"]/.test(arg) ? `"${arg}"` : arg);
 
 // Runs one engine server at a time.
@@ -44,6 +64,7 @@ export class Runner {
 	private flushTimer: NodeJS.Timeout | null = null;
 	private healthTimer: NodeJS.Timeout | null = null;
 	private modelPaths: string[] = [];
+	private reserved = false;
 
 	constructor(deps: RunnerDeps) {
 		this.deps = deps;
@@ -62,8 +83,8 @@ export class Runner {
 		return this.child ? this.modelPaths : [];
 	}
 
-	async start(body: unknown): Promise<RunState> {
-		if (this.child) throw new HttpError(409, 'a model is already running: stop it first');
+	// Checks a launch request against the library and the engine's parameter list.
+	async resolve(body: unknown): Promise<ResolvedLaunch> {
 		const request = (body ?? {}) as Partial<LaunchRequest>;
 		if (typeof request.installId !== 'string' || typeof request.modelId !== 'string') {
 			throw badRequest('installId and modelId are required');
@@ -80,16 +101,60 @@ export class Runner {
 		const sidecars = model.sidecars.filter((file) => wanted.includes(file.path));
 		if (sidecars.length !== new Set(wanted).size) throw badRequest('unknown sidecar file');
 
+		const extraArgs = request.extraArgs ?? '';
+		return {
+			adapter,
+			install,
+			model,
+			sidecars,
+			params: validateParams(adapter.params, request.params ?? {}),
+			extraArgs,
+			extra: splitArgs(extraArgs)
+		};
+	}
+
+	get busy(): boolean {
+		return this.child !== null || this.reserved;
+	}
+
+	// Keeps the GPU for a job (a benchmark) until release: nothing else may start meanwhile.
+	reserve(): void {
+		if (this.busy) throw new HttpError(409, 'a model or a benchmark is already running');
+		this.reserved = true;
+	}
+
+	release(): void {
+		this.reserved = false;
+	}
+
+	async start(body: unknown): Promise<RunState> {
+		if (this.busy)
+			throw new HttpError(409, 'a model or a benchmark is already running: stop it first');
+		return this.launch(await this.resolve(body));
+	}
+
+	get port(): number {
+		return this.deps.getPort();
+	}
+
+	// Resolves when the engine answers its health check; rejects when it exits first.
+	async waitUntilRunning(signal: AbortSignal, timeoutMs: number): Promise<void> {
+		const deadline = Date.now() + timeoutMs;
+		while (this.state.status === RunStatus.STARTING) {
+			signal.throwIfAborted();
+			if (Date.now() > deadline) throw new Error('the engine took too long to load the model');
+			await new Promise((resolve) => setTimeout(resolve, 200));
+		}
+		if (this.state.status !== RunStatus.RUNNING) {
+			const tail = this.log.slice(-3).join(' | ');
+			throw new Error(`${this.state.error ?? 'the engine stopped'}${tail ? `: ${tail}` : ''}`);
+		}
+	}
+
+	launch({ adapter, install, model, sidecars, params, extra }: ResolvedLaunch): RunState {
+		if (this.child) throw new HttpError(409, 'a model is already running: stop it first');
 		const port = this.deps.getPort();
-		const args = [
-			...adapter.buildArgs({
-				model,
-				sidecars,
-				params: validateParams(adapter.params, request.params ?? {}),
-				port
-			}),
-			...splitArgs(request.extraArgs ?? '')
-		];
+		const args = [...adapter.buildArgs({ model, sidecars, params, port }), ...extra];
 		const exe = path.join(install.dir, adapter.serverExe);
 
 		this.log = [];

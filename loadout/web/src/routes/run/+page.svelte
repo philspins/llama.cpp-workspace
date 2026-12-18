@@ -1,9 +1,17 @@
 <script lang="ts">
-	import { ModelFileRole, ParamType, type ParamValues, RunStatus } from '@loadout/shared';
+	import {
+		BenchKind,
+		ModelFileRole,
+		ParamType,
+		type ParamValues,
+		RunStatus
+	} from '@loadout/shared';
 	import Copy from '@lucide/svelte/icons/copy';
+	import Gauge from '@lucide/svelte/icons/gauge';
 	import Play from '@lucide/svelte/icons/play';
 	import Square from '@lucide/svelte/icons/square';
 	import { onMount, tick, untrack } from 'svelte';
+	import { benchStore } from '#lib/stores/bench.svelte.ts';
 	import { enginesStore } from '#lib/stores/engines.svelte.ts';
 	import { libraryStore } from '#lib/stores/library.svelte.ts';
 	import { runStore } from '#lib/stores/run.svelte.ts';
@@ -24,6 +32,10 @@
 	let sidecarPaths = $state<string[]>([]);
 	let extraArgs = $state('');
 	let logPane = $state<HTMLPreElement>();
+	let benchKind = $state<BenchKind>(BenchKind.SERVER);
+	let promptTokens = $state(1024);
+	let genTokens = $state(128);
+	let repetitions = $state(3);
 
 	const models = $derived((libraryStore.library?.models ?? []).filter((model) => model.complete));
 	const model = $derived(models.find((item) => item.id === modelId));
@@ -79,11 +91,30 @@
 	function start(event: SubmitEvent) {
 		event.preventDefault();
 		const launch = { installId, modelId, params, sidecarPaths, extraArgs };
+		save();
+		void runStore.start(launch);
+	}
+
+	function save() {
 		localStorage.setItem(
 			STORAGE_PREFIX + modelId,
 			JSON.stringify({ installId, params, sidecarPaths, extraArgs } satisfies SavedLaunch)
 		);
-		void runStore.start(launch);
+	}
+
+	function benchmark() {
+		save();
+		void benchStore.start({
+			installId,
+			modelId,
+			params,
+			sidecarPaths,
+			extraArgs,
+			kind: benchKind,
+			promptTokens,
+			genTokens,
+			repetitions
+		});
 	}
 
 	// one file per kind: a second vision projector or lookup table replaces the first
@@ -131,7 +162,11 @@
 					Copy
 				</button>
 			{/if}
-			{#if runStore.active}
+			{#if benchStore.running}
+				<span class="ml-auto text-sm text-dim"
+					>Started by a benchmark. Cancel it under Activity.</span
+				>
+			{:else if runStore.active}
 				<button
 					type="button"
 					disabled={runStore.busy}
@@ -266,17 +301,59 @@
 			</fieldset>
 		{/if}
 
-		{#if !runStore.active}
-			<div>
+		{#if !runStore.active || benchStore.running}
+			<div class="flex flex-wrap items-end gap-x-8 gap-y-5 border-t border-line pt-6">
 				<button
 					type="submit"
-					disabled={runStore.busy || !model || !engine}
+					disabled={runStore.busy || benchStore.running || !model || !engine}
 					class="flex items-center gap-2 rounded-lg bg-accent px-5 py-2.5 font-medium text-accent-ink disabled:opacity-60"
 				>
 					<Play class="size-4" aria-hidden="true" />
 					Launch
 				</button>
+
+				<fieldset class="flex flex-wrap items-end gap-3" disabled={benchStore.running}>
+					<legend class="sr-only">Benchmark</legend>
+					<label class="flex flex-col gap-1.5">
+						<span class="text-sm text-dim">Method</span>
+						<select class={control} bind:value={benchKind}>
+							<option value={BenchKind.SERVER}>Through the server</option>
+							{#if engine?.nativeBench}
+								<option value={BenchKind.NATIVE}>Engine's own tool</option>
+							{/if}
+						</select>
+					</label>
+					<label class="flex w-28 flex-col gap-1.5">
+						<span class="text-sm text-dim">Prompt tokens</span>
+						<input class={control} type="number" min="16" max="65536" bind:value={promptTokens} />
+					</label>
+					<label class="flex w-28 flex-col gap-1.5">
+						<span class="text-sm text-dim">Answer tokens</span>
+						<input class={control} type="number" min="16" max="4096" bind:value={genTokens} />
+					</label>
+					<label class="flex w-20 flex-col gap-1.5">
+						<span class="text-sm text-dim">Runs</span>
+						<input class={control} type="number" min="1" max="10" bind:value={repetitions} />
+					</label>
+					<button
+						type="button"
+						disabled={!model || !engine}
+						class="flex items-center gap-2 rounded-lg border border-line px-5 py-2.5 font-medium hover:border-accent hover:text-accent disabled:opacity-60"
+						onclick={benchmark}
+					>
+						<Gauge class="size-4" aria-hidden="true" />
+						{benchStore.running ? 'Benchmark running...' : 'Benchmark'}
+					</button>
+				</fieldset>
 			</div>
+			{#if benchStore.error}
+				<p class="text-bad" role="alert">{benchStore.error}</p>
+			{:else if benchKind === BenchKind.NATIVE}
+				<p class="text-sm text-dim">
+					The engine's own tool ignores context size, parallel slots, extra files and extra
+					arguments.
+				</p>
+			{/if}
 		{/if}
 	</form>
 {/if}

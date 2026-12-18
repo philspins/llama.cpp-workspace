@@ -4,8 +4,8 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"start": "node src/main.ts",
-		"dev": "node --watch src/main.ts",
+		"start": "node --disable-warning=ExperimentalWarning src/main.ts",
+		"dev": "node --disable-warning=ExperimentalWarning --watch src/main.ts",
 		"check": "tsc --noEmit",
 		"test": "vitest run"
 	},

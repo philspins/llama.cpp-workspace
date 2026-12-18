@@ -1,5 +1,7 @@
 import type {
 	ApiError,
+	BenchRequest,
+	BenchResult,
 	DeleteResult,
 	Download,
 	EngineInfo,
@@ -63,6 +65,10 @@ export const api = {
 		request<{ ok: true }>(`/engines/installs/${installId}`, { method: 'DELETE' }),
 	jobs: () => request<Job[]>('/jobs'),
 	dismissJob: (id: string) => request<{ ok: true }>(`/jobs/${id}`, { method: 'DELETE' }),
+	cancelJob: (id: string) => request<{ ok: true }>(`/jobs/${id}/cancel`, { method: 'POST' }),
+	benchResults: () => request<BenchResult[]>('/bench'),
+	startBench: (bench: BenchRequest) => request<Job>('/bench', json('POST', bench)),
+	removeBench: (id: number) => request<{ ok: true }>(`/bench/${id}`, { method: 'DELETE' }),
 	run: () => request<RunSnapshot>('/run'),
 	startRun: (launch: LaunchRequest) => request<RunState>('/run', json('POST', launch)),
 	stopRun: () => request<RunState>('/run/stop', { method: 'POST' }),

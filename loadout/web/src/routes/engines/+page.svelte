@@ -2,7 +2,6 @@
 	import { type EngineInfo, type EngineRelease, JobStatus } from '@loadout/shared';
 	import Download from '@lucide/svelte/icons/download';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import X from '@lucide/svelte/icons/x';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { api } from '#lib/services/api.ts';
 	import { enginesStore } from '#lib/stores/engines.svelte.ts';
@@ -66,48 +65,6 @@
 
 {#if error ?? enginesStore.error}
 	<p class="mb-6 text-bad" role="alert">{error ?? enginesStore.error}</p>
-{/if}
-
-{#if jobs.length > 0}
-	<ul class="mb-8 flex flex-col gap-3">
-		{#each jobs as job (job.id)}
-			<li class="rounded-xl border border-line bg-panel px-5 py-4">
-				<div class="flex items-center justify-between gap-4">
-					<p class="font-medium">{job.title}</p>
-					{#if job.status !== JobStatus.RUNNING}
-						<button
-							type="button"
-							class="rounded p-1.5 text-dim hover:text-ink"
-							aria-label="Dismiss"
-							onclick={() => api.dismissJob(job.id).catch(fail)}
-						>
-							<X class="size-4" aria-hidden="true" />
-						</button>
-					{/if}
-				</div>
-				{#if job.status === JobStatus.RUNNING}
-					<div class="mt-3 h-1.5 overflow-hidden rounded-full bg-raised">
-						<div
-							class={['h-full rounded-full bg-accent', job.progress === null && 'animate-pulse']}
-							style:width="{(job.progress ?? 1) * 100}%"
-						></div>
-					</div>
-				{/if}
-				<p
-					class={[
-						'mt-2 text-sm',
-						job.status === JobStatus.ERROR
-							? 'text-bad'
-							: job.status === JobStatus.DONE
-								? 'text-good'
-								: 'text-dim'
-					]}
-				>
-					{job.status === JobStatus.ERROR ? job.error : job.message}
-				</p>
-			</li>
-		{/each}
-	</ul>
 {/if}
 
 {#each enginesStore.engines as engine (engine.id)}

@@ -104,7 +104,8 @@ export class EngineService {
 				id: adapter.id,
 				name: adapter.name,
 				installs: await this.installsOf(adapter),
-				params: adapter.params
+				params: adapter.params,
+				nativeBench: adapter.nativeBench !== undefined
 			}))
 		);
 	}

@@ -43,6 +43,6 @@ try {
             Start-Process "http://127.0.0.1:$p"
         } | Out-Null
     }
-    & node.exe server\src\main.ts
+    & node.exe --disable-warning=ExperimentalWarning server\src\main.ts
 }
 finally { Pop-Location }

@@ -1,4 +1,5 @@
 import type { ServerEvent } from '@loadout/shared';
+import { benchStore } from './bench.svelte.ts';
 import { downloadsStore } from './downloads.svelte.ts';
 import { enginesStore } from './engines.svelte.ts';
 import { hardwareStore } from './hardware.svelte.ts';
@@ -37,6 +38,9 @@ export function connectEvents(): () => void {
 				break;
 			case 'run_state':
 				runStore.setState(event.state);
+				break;
+			case 'bench_changed':
+				void benchStore.load();
 				break;
 			case 'run_log':
 				runStore.addLog(event.lines);

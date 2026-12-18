@@ -2,6 +2,9 @@ import fastifyStatic from '@fastify/static';
 import { type HardwareInfo, HfSort } from '@loadout/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fs from 'node:fs';
+import path from 'node:path';
+import { BenchService } from './bench/service.ts';
+import { BenchStore } from './bench/store.ts';
 import { type Config, WEB_DIST } from './config.ts';
 import { DownloadManager } from './downloads/manager.ts';
 import { llamaCppAdapter } from './engines/llamacpp.ts';
@@ -57,8 +60,17 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 		isInUse: (installId) => runner.activeInstallId === installId
 	});
 	const runner = new Runner({ engines, library, bus, getPort: () => settings.enginePort });
+	const benchStore = new BenchStore(path.join(config.dataDir, 'loadout.db'));
+	const bench = new BenchService({
+		runner,
+		store: benchStore,
+		jobs,
+		bus,
+		getHardware: () => getHardware(false)
+	});
 	app.addHook('onClose', async () => {
 		await runner.stop();
+		benchStore.close();
 	});
 
 	app.addHook('onRequest', async (request, reply) => {
@@ -186,6 +198,18 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 	app.get('/api/jobs', async () => jobs.list());
 	app.delete('/api/jobs/:id', async (request) => {
 		jobs.dismiss(idParam(request));
+		return { ok: true };
+	});
+
+	app.post('/api/jobs/:id/cancel', async (request) => {
+		jobs.cancel(idParam(request));
+		return { ok: true };
+	});
+
+	app.get('/api/bench', async () => bench.list());
+	app.post('/api/bench', async (request) => bench.start(request.body));
+	app.delete('/api/bench/:id', async (request) => {
+		bench.remove(Number(idParam(request)));
 		return { ok: true };
 	});
 

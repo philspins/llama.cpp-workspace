@@ -13,6 +13,8 @@
 	--color-good: #5fd39a;
 	--color-warn: #f2c063;
 	--color-bad: #f0787a;
+	/* chart marks: blue stepped for a dark surface */
+	--color-series: #338ced;
 	--font-sans: 'Inter', 'Segoe UI', system-ui, sans-serif;
 	--font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
 }

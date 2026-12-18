@@ -1,13 +1,33 @@
 <script lang="ts">
-	import { type Download, DownloadStatus } from '@loadout/shared';
+	import { type Download, DownloadStatus, JobStatus } from '@loadout/shared';
 	import Check from '@lucide/svelte/icons/check';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import Pause from '@lucide/svelte/icons/pause';
 	import Play from '@lucide/svelte/icons/play';
 	import X from '@lucide/svelte/icons/x';
+	import { api } from '#lib/services/api.ts';
 	import { downloadsStore } from '#lib/stores/downloads.svelte.ts';
+	import { enginesStore } from '#lib/stores/engines.svelte.ts';
 	import { formatBytes, formatDuration } from '#lib/utils/format.ts';
 
 	const items = $derived([...downloadsStore.items.values()]);
+	const jobs = $derived([...enginesStore.jobs.values()]);
+
+	let open = $state(true);
+	const DOWNLOAD_ACTIVE: DownloadStatus[] = [
+		DownloadStatus.QUEUED,
+		DownloadStatus.DOWNLOADING,
+		DownloadStatus.VERIFYING
+	];
+	const activeCount = $derived(
+		jobs.filter((job) => job.status === JobStatus.RUNNING).length +
+			items.filter((item) => DOWNLOAD_ACTIVE.includes(item.status)).length
+	);
+
+	const ignore = () => {
+		// the job list shows the outcome
+	};
 
 	const fileName = (download: Download) => download.path.slice(download.path.lastIndexOf('/') + 1);
 
@@ -34,13 +54,69 @@
 	const iconButton = 'rounded p-1.5 text-dim hover:bg-raised hover:text-ink';
 </script>
 
-{#if items.length > 0}
+{#if items.length > 0 || jobs.length > 0}
 	<section
 		class="fixed right-6 bottom-6 z-10 w-96 rounded-xl border border-line bg-panel shadow-2xl shadow-black/50"
-		aria-label="Downloads"
+		aria-label="Activity"
 	>
-		<h2 class="border-b border-line px-4 py-3 font-sans text-sm font-medium">Downloads</h2>
-		<ul class="max-h-80 overflow-y-auto">
+		<h2 class="font-sans text-sm font-medium">
+			<button
+				type="button"
+				class="flex w-full items-center gap-2 px-4 py-3 text-left"
+				aria-expanded={open}
+				onclick={() => (open = !open)}
+			>
+				<span class="flex-1">Activity</span>
+				{#if activeCount > 0}
+					<span class="font-normal text-dim">{activeCount} running</span>
+				{/if}
+				{#if open}
+					<ChevronDown class="size-4 text-dim" aria-hidden="true" />
+				{:else}
+					<ChevronUp class="size-4 text-dim" aria-hidden="true" />
+				{/if}
+			</button>
+		</h2>
+		<ul class={['max-h-80 overflow-y-auto border-t border-line', !open && 'hidden']}>
+			{#each jobs as job (job.id)}
+				{@const running = job.status === JobStatus.RUNNING}
+				<li class="border-b border-line/60 px-4 py-3 last:border-b-0">
+					<div class="flex items-center gap-2">
+						<p class="min-w-0 flex-1 truncate text-sm">{job.title}</p>
+						{#if !running || job.cancelable}
+							<button
+								type="button"
+								class={iconButton}
+								aria-label="{running ? 'Cancel' : 'Clear'} {job.title}"
+								onclick={() =>
+									(running ? api.cancelJob(job.id) : api.dismissJob(job.id)).catch(ignore)}
+							>
+								<X class="size-4" aria-hidden="true" />
+							</button>
+						{/if}
+					</div>
+					{#if running}
+						<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-raised">
+							<div
+								class={['h-full rounded-full bg-accent', job.progress === null && 'animate-pulse']}
+								style:width="{(job.progress ?? 1) * 100}%"
+							></div>
+						</div>
+					{/if}
+					<p
+						class={[
+							'mt-1.5 flex items-center gap-1 text-xs',
+							job.status === JobStatus.ERROR ? 'text-bad' : 'text-dim'
+						]}
+					>
+						{#if job.status === JobStatus.DONE}<Check
+								class="size-3.5 text-good"
+								aria-hidden="true"
+							/>{/if}
+						{job.status === JobStatus.ERROR ? job.error : job.message}
+					</p>
+				</li>
+			{/each}
 			{#each items as download (download.id)}
 				{@const percent =
 					download.totalBytes > 0 ? (download.receivedBytes / download.totalBytes) * 100 : 0}

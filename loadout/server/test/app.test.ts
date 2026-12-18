@@ -6,19 +6,25 @@ import { buildApp } from '../src/app.ts';
 import { SettingsStore } from '../src/settings.ts';
 
 let dir: string;
+let apps: { close(): Promise<unknown> }[] = [];
 
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loadout-app-'));
 });
-afterEach(() => {
+afterEach(async () => {
+	// the app holds its database file open
+	await Promise.all(apps.map((app) => app.close()));
+	apps = [];
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
 async function makeApp() {
-	return buildApp({
+	const app = await buildApp({
 		config: { dataDir: dir, port: 8642 },
 		settings: new SettingsStore(dir, {})
 	});
+	apps.push(app);
+	return app;
 }
 
 describe('request guard', () => {

@@ -291,6 +291,8 @@ export interface EngineInfo {
 	name: string;
 	installs: EngineInstall[];
 	params: ParamSpec[];
+	// has its own benchmark tool
+	nativeBench: boolean;
 }
 
 export interface EngineInstallRequest {
@@ -313,6 +315,7 @@ export interface Job {
 	progress: number | null;
 	message: string;
 	error: string | null;
+	cancelable: boolean;
 }
 
 export interface LaunchRequest {
@@ -350,6 +353,44 @@ export interface RunSnapshot {
 	log: string[];
 }
 
+export const BenchKind = {
+	// through the engine's own HTTP server: works for every engine and includes time to first token
+	SERVER: 'server',
+	// the engine's own benchmark tool, without a server
+	NATIVE: 'native'
+} as const;
+export type BenchKind = (typeof BenchKind)[keyof typeof BenchKind];
+
+export interface BenchRequest extends LaunchRequest {
+	kind: BenchKind;
+	promptTokens: number;
+	genTokens: number;
+	repetitions: number;
+}
+
+export interface BenchResult {
+	id: number;
+	createdAt: string;
+	kind: BenchKind;
+	engine: EngineId;
+	engineVersion: string;
+	engineVariant: string | null;
+	modelId: string;
+	modelName: string;
+	quant: string | null;
+	params: ParamValues;
+	extraArgs: string;
+	// tokens actually measured, medians over the repetitions
+	promptTokens: number;
+	genTokens: number;
+	repetitions: number;
+	promptTps: number;
+	genTps: number;
+	ttftMs: number | null;
+	loadMs: number | null;
+	gpu: string | null;
+}
+
 export type ServerEvent =
 	| { type: 'download'; download: Download }
 	| { type: 'download_removed'; id: string }
@@ -358,4 +399,5 @@ export type ServerEvent =
 	| { type: 'job_removed'; id: string }
 	| { type: 'engines_changed' }
 	| { type: 'run_state'; state: RunState }
-	| { type: 'run_log'; lines: string[] };
+	| { type: 'run_log'; lines: string[] }
+	| { type: 'bench_changed' };

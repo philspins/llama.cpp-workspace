@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { APP_NAME } from '@loadout/shared';
 	import Box from '@lucide/svelte/icons/box';
+	import ChartBar from '@lucide/svelte/icons/chart-bar';
 	import Compass from '@lucide/svelte/icons/compass';
 	import Cpu from '@lucide/svelte/icons/cpu';
 	import Play from '@lucide/svelte/icons/play';
@@ -11,6 +12,7 @@
 		{ href: '#/', path: '/', label: 'Models', icon: Box },
 		{ href: '#/discover', path: '/discover', label: 'Discover', icon: Compass },
 		{ href: '#/run', path: '/run', label: 'Run', icon: Play },
+		{ href: '#/benchmarks', path: '/benchmarks', label: 'Benchmarks', icon: ChartBar },
 		{ href: '#/engines', path: '/engines', label: 'Engines', icon: Cpu },
 		{ href: '#/settings', path: '/settings', label: 'Settings', icon: Settings }
 	];

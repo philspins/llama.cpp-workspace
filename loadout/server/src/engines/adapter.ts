@@ -46,4 +46,20 @@ export interface EngineAdapter {
 	variantOf(dir: string): string | null;
 	buildArgs(input: LaunchInput): string[];
 	healthUrl(port: number): string;
+	// the OpenAI-compatible chat completions endpoint
+	chatUrl(port: number): string;
+	nativeBench?: NativeBench;
+}
+
+export interface BenchSizes {
+	promptTokens: number;
+	genTokens: number;
+	repetitions: number;
+}
+
+// An engine's own benchmark program, which loads the model without a server.
+export interface NativeBench {
+	exe: string;
+	buildArgs(input: LaunchInput, sizes: BenchSizes): string[];
+	parse(stdout: string): { promptTps: number; genTps: number };
 }
