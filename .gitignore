@@ -153,3 +153,6 @@ a.out.*
 
 AGENTS.local.md
 .pi/SYSTEM.md
+
+# Workspace editor settings (not part of the upstream tree)
+/.vscode/
