@@ -11,6 +11,7 @@ export const WEB_DIST = path.join(APP_ROOT, 'web', 'dist');
 export interface Config {
 	dataDir: string;
 	port: number;
+	host: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -20,6 +21,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 	}
 	return {
 		dataDir: path.resolve(env.LOADOUT_DATA_DIR ?? path.join(APP_ROOT, 'data')),
-		port
+		port,
+		host: env.LOADOUT_HOST?.trim() || '127.0.0.1'
 	};
 }

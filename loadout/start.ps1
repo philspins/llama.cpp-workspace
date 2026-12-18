@@ -9,10 +9,13 @@
 .EXAMPLE
   .\loadout\start.ps1 -Port 9000 -NoBrowser
 .EXAMPLE
+  .\loadout\start.ps1 -ListenOn 0.0.0.0     # reachable from other machines, no login
+.EXAMPLE
   .\loadout\start.ps1 -Rebuild     # after you change the web app
 #>
 param(
     [ValidateRange(1024, 65535)][int]$Port = 8642,
+    [string]$ListenOn = '127.0.0.1',
     [switch]$NoBrowser,
     [switch]$Rebuild
 )
@@ -35,6 +38,7 @@ try {
     }
 
     $env:LOADOUT_PORT = "$Port"
+    $env:LOADOUT_HOST = $ListenOn
     if (-not $NoBrowser) {
         # the server needs a moment to listen, so open the page from a background job
         Start-Job -ArgumentList $Port -ScriptBlock {

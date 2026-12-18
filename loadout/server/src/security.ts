@@ -6,6 +6,10 @@ function hostnameOf(hostHeader: string): string {
 	return at > hostHeader.lastIndexOf(']') ? hostHeader.slice(0, at) : hostHeader;
 }
 
+export function isLoopbackHost(bindHost: string): boolean {
+	return LOCAL_HOSTS.has(bindHost.toLowerCase()) || LOCAL_HOSTS.has(`[${bindHost.toLowerCase()}]`);
+}
+
 // A Host that is not local means the browser was pointed here through a foreign DNS name.
 export function isLocalHost(hostHeader: string | undefined): boolean {
 	if (!hostHeader) return false;
@@ -15,7 +19,8 @@ export function isLocalHost(hostHeader: string | undefined): boolean {
 // Browsers send Origin on every cross-site request and on same-site writes.
 export function isAllowedOrigin(
 	origin: string | undefined,
-	hostHeader: string | undefined
+	hostHeader: string | undefined,
+	anyHost = false
 ): boolean {
 	if (origin === undefined) return true;
 	let url: URL;
@@ -24,5 +29,5 @@ export function isAllowedOrigin(
 	} catch {
 		return false;
 	}
-	return url.protocol === 'http:' && url.host === hostHeader && isLocalHost(url.host);
+	return url.protocol === 'http:' && url.host === hostHeader && (anyHost || isLocalHost(url.host));
 }

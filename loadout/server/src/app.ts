@@ -20,7 +20,7 @@ import { OptimizeService } from './optimize/service.ts';
 import { ProfileService } from './profiles/service.ts';
 import { ProfileStore } from './profiles/store.ts';
 import { Runner } from './runner/runner.ts';
-import { isAllowedOrigin, isLocalHost } from './security.ts';
+import { isAllowedOrigin, isLocalHost, isLoopbackHost } from './security.ts';
 import { SettingsStore } from './settings.ts';
 
 const HF_SORTS = new Set<string>(Object.values(HfSort));
@@ -88,7 +88,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
 	app.addHook('onRequest', async (request, reply) => {
 		const { host, origin } = request.headers;
-		if (!isLocalHost(host) || !isAllowedOrigin(origin, host)) {
+		const anyHost = !isLoopbackHost(config.host);
+		if (!(anyHost ? host : isLocalHost(host)) || !isAllowedOrigin(origin, host, anyHost)) {
 			return reply.code(403).send({ error: 'request is not from this machine' });
 		}
 	});

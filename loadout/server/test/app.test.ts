@@ -20,7 +20,7 @@ afterEach(async () => {
 
 async function makeApp() {
 	const app = await buildApp({
-		config: { dataDir: dir, port: 8642 },
+		config: { dataDir: dir, port: 8642, host: '127.0.0.1' },
 		settings: new SettingsStore(dir, {})
 	});
 	apps.push(app);

@@ -25,7 +25,7 @@ It is being built in phases. Working today:
 
 This installs the npm packages and builds the web app on first run, then serves everything at `http://127.0.0.1:8642`. Needs Node.js 22.18 or newer.
 
-The server only listens on `127.0.0.1` and refuses requests that do not come from its own page, because it can start programs and delete files.
+By default the server only listens on `127.0.0.1` and refuses requests that do not come from its own page, because it can start programs and delete files. To reach it from another machine, set `LOADOUT_HOST=0.0.0.0` (or `start.ps1 -ListenOn 0.0.0.0`); there is no login, so use it only on a network you trust.
 
 ## Layout
 
@@ -47,4 +47,4 @@ npm test         # server unit tests
 npm run lint     # formatting
 ```
 
-Environment variables: `LOADOUT_PORT` (default 8642), `LOADOUT_DATA_DIR` (default `loadout\data`), `LLAMA_MODELS_DIR` (first model folder, default `C:\models`).
+Environment variables: `LOADOUT_PORT` (default 8642), `LOADOUT_HOST` (default `127.0.0.1`), `LOADOUT_DATA_DIR` (default `loadout\data`), `LLAMA_MODELS_DIR` (first model folder, default `C:\models`).
