@@ -94,6 +94,26 @@ describe('buildLibrary', () => {
 		expect(library.looseFiles.map((file) => file.name)).toEqual(['mmproj-F16.gguf']);
 	});
 
+	it('links a sidecar to the model in its folder, not to models in the folders above', async () => {
+		touch('Qwen4-35B-A3B-Unbound-IQ3_S.gguf');
+		touch('org/Inkling-GGUF/Inkling-AD-Q4_K.gguf');
+		touch('org/Inkling-GGUF/mmproj-Inkling-F16.gguf');
+		touch('org/Inkling-GGUF/experimental/Inkling-AD-IQ2_M.gguf');
+		touch('org/Other-GGUF/mmproj-F16.gguf');
+		touch('org/Other-GGUF/sub/other-Q4_0.gguf');
+		const library = await scan((file) =>
+			file.name.startsWith('mmproj') ? summary('mmproj') : summary('model')
+		);
+		const sidecarsOf = (quant: string) =>
+			library.models.find((model) => model.quant === quant)?.sidecars.map((file) => file.name);
+		expect(sidecarsOf('Q4_K')).toEqual(['mmproj-Inkling-F16.gguf']);
+		expect(sidecarsOf('IQ2_M')).toEqual([]);
+		expect(sidecarsOf('IQ3_S')).toEqual([]);
+		// no model in its own folder: the one in a subfolder
+		expect(sidecarsOf('Q4_0')).toEqual(['mmproj-F16.gguf']);
+		expect(library.looseFiles).toEqual([]);
+	});
+
 	it('treats a file whose header says mmproj as a sidecar', async () => {
 		touch('alpha-Q4_0.gguf');
 		touch('alpha-vision-F16.gguf');

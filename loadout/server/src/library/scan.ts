@@ -114,12 +114,14 @@ interface Sidecar {
 	baseModel: string | null;
 }
 
-// The models a sidecar belongs to: the ones in its folder or the folders above it.
+// The models a sidecar belongs to: the ones in its folder, or else the ones in its subfolders.
 function ownersOf(sidecar: Sidecar, models: LocalModel[]): LocalModel[] {
-	const near = models.filter((model) => {
-		const relative = path.relative(model.dir, sidecar.file.dir);
+	const below = models.filter((model) => {
+		const relative = path.relative(sidecar.file.dir, model.dir);
 		return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
 	});
+	const same = below.filter((model) => path.relative(sidecar.file.dir, model.dir) === '');
+	const near = same.length > 0 ? same : below;
 	if (near.length === 0) return [];
 
 	// "Model-engram-Q8_0" names its model in front of the marker
