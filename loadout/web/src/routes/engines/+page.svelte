@@ -73,10 +73,14 @@
 	{@const asset = release?.assets.find((item) => item.variant === releaseState?.variant)}
 	<section class="mb-10" aria-labelledby="engine-{engine.id}">
 		<h2 id="engine-{engine.id}" class="mb-3 text-xl">{engine.name}</h2>
+		{#if engine.unavailable}
+			<p class="mb-3 text-warn" role="status">{engine.unavailable}</p>
+		{/if}
 
 		{#if engine.installs.length === 0}
 			<p class="rounded-xl border border-dashed border-line px-5 py-5 text-dim">
-				Not installed. Install a release below, or add the folder of your own build in Settings.
+				{engine.installHint ??
+					'Not installed. Install a release below, or add the folder of your own build in Settings.'}
 			</p>
 		{:else}
 			<ul class="rounded-xl border border-line bg-panel">
@@ -112,7 +116,9 @@
 		{/if}
 
 		<div class="mt-4 flex flex-wrap items-center gap-3">
-			{#if !releaseState}
+			{#if engine.installHint}
+				<!-- nothing to install from here -->
+			{:else if !releaseState}
 				<button
 					type="button"
 					class="rounded-lg border border-line px-4 py-2 text-dim hover:text-ink"

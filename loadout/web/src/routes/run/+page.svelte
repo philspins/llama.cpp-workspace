@@ -1,6 +1,7 @@
 <script lang="ts">
 	import {
 		BenchKind,
+		type EngineSupport,
 		ModelFileRole,
 		ParamType,
 		type ParamValues,
@@ -15,6 +16,7 @@
 	import Square from '@lucide/svelte/icons/square';
 	import { onMount, tick, untrack } from 'svelte';
 	import EstimatePanel from '#lib/components/EstimatePanel.svelte';
+	import { api } from '#lib/services/api.ts';
 	import { benchStore } from '#lib/stores/bench.svelte.ts';
 	import { enginesStore } from '#lib/stores/engines.svelte.ts';
 	import { hardwareStore } from '#lib/stores/hardware.svelte.ts';
@@ -46,6 +48,8 @@
 	let profileChoice = $state(LAST_USED);
 	let profileName = $state('');
 	let findMaxContext = $state(false);
+	// per engine install: why it cannot run the chosen model
+	let support = $state<EngineSupport>({});
 
 	const models = $derived((libraryStore.library?.models ?? []).filter((model) => model.complete));
 	const model = $derived(models.find((item) => item.id === modelId));
@@ -86,6 +90,23 @@
 			profileChoice = LAST_USED;
 		});
 	});
+
+	// an engine may take only some models, and asking it can take a few seconds
+	$effect(() => {
+		const id = modelId;
+		const count = installs.length;
+		support = {};
+		if (id === '' || count === 0) return;
+		api.engineSupport(id).then(
+			(found) => {
+				if (modelId === id) support = found;
+			},
+			() => {
+				// the launch itself reports the reason
+			}
+		);
+	});
+	const blocked = $derived(support[installId] ?? null);
 
 	const defaults = $derived(
 		Object.fromEntries((engine?.params ?? []).map((spec) => [spec.key, spec.default]))
@@ -222,11 +243,11 @@
 				{STATUS[run.status].label}{run.modelName ? `: ${run.modelName}` : ''}
 			</p>
 			{#if run.url && run.status === RunStatus.RUNNING}
-				<code class="rounded bg-raised px-2 py-1 text-sm">{run.url}/v1</code>
+				<code class="rounded bg-raised px-2 py-1 text-sm">{run.url}</code>
 				<button
 					type="button"
 					class="flex items-center gap-1.5 text-sm text-dim hover:text-ink"
-					onclick={() => navigator.clipboard.writeText(`${run.url}/v1`)}
+					onclick={() => navigator.clipboard.writeText(run.url ?? '')}
 				>
 					<Copy class="size-4" aria-hidden="true" />
 					Copy
@@ -293,12 +314,19 @@
 								{item.name}
 								{install.version}
 								{install.variant ?? ''}
+								{support[install.id] ? '(cannot run this model)' : ''}
 							</option>
 						{/each}
 					{/each}
 				</select>
 			</label>
 		</fieldset>
+
+		{#if blocked !== null}
+			<p class="rounded-xl border border-warn/40 bg-panel px-5 py-4 text-warn" role="status">
+				This engine cannot run this model. <span class="text-ink">{blocked}</span>
+			</p>
+		{/if}
 
 		{#if model && model.sidecars.length > 0}
 			<fieldset disabled={runStore.active}>
@@ -413,7 +441,7 @@
 			<div class="flex flex-wrap items-end gap-x-8 gap-y-5 border-t border-line pt-6">
 				<button
 					type="submit"
-					disabled={runStore.busy || benchStore.running || !model || !engine}
+					disabled={runStore.busy || benchStore.running || !model || !engine || blocked !== null}
 					class="flex items-center gap-2 rounded-lg bg-accent px-5 py-2.5 font-medium text-accent-ink disabled:opacity-60"
 				>
 					<Play class="size-4" aria-hidden="true" />
@@ -445,7 +473,7 @@
 					</label>
 					<button
 						type="button"
-						disabled={!model || !engine}
+						disabled={!model || !engine || blocked !== null}
 						class="flex items-center gap-2 rounded-lg border border-line px-5 py-2.5 font-medium hover:border-accent hover:text-accent disabled:opacity-60"
 						onclick={benchmark}
 					>
@@ -454,7 +482,7 @@
 					</button>
 					<button
 						type="button"
-						disabled={!model || !engine}
+						disabled={!model || !engine || blocked !== null}
 						title="Tries several settings, measures each and saves the fastest as the Tuned profile"
 						class="flex items-center gap-2 rounded-lg border border-line px-5 py-2.5 font-medium hover:border-accent hover:text-accent disabled:opacity-60"
 						onclick={tune}

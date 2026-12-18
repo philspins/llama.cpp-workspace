@@ -6,6 +6,7 @@ import type {
 	Download,
 	EngineInfo,
 	EngineRelease,
+	EngineSupport,
 	HardwareInfo,
 	HfModelSummary,
 	HfRepo,
@@ -57,6 +58,8 @@ export const api = {
 	resumeDownload: (id: string) => request<Download>(`/downloads/${id}/resume`, { method: 'POST' }),
 	removeDownload: (id: string) => request<{ ok: true }>(`/downloads/${id}`, { method: 'DELETE' }),
 	engines: () => request<EngineInfo[]>('/engines'),
+	engineSupport: (modelId: string) =>
+		request<EngineSupport>(`/engines/support?${new URLSearchParams({ modelId })}`),
 	engineReleases: (engine: string) =>
 		request<EngineRelease[]>(`/engines/${encodeURIComponent(engine)}/releases`),
 	installEngine: (engine: string, version: string, variant: string) =>
