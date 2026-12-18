@@ -121,6 +121,12 @@
 						Delete model
 					</button>
 					<a
+						href="#/models/{model.id}"
+						class="flex items-center rounded-lg border border-line px-4 py-2 text-dim hover:border-accent hover:text-accent"
+					>
+						Details and settings
+					</a>
+					<a
 						href="#/run"
 						class="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 font-medium text-accent-ink"
 						onclick={() => (runStore.draftModelId = model.id)}

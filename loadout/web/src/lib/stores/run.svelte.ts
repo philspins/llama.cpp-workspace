@@ -1,7 +1,13 @@
-import { type LaunchRequest, type RunState, RunStatus } from '@loadout/shared';
+import { type LaunchRequest, type ParamValues, type RunState, RunStatus } from '@loadout/shared';
 import { api } from '#lib/services/api.ts';
 
 const MAX_LOG_LINES = 3000;
+
+export interface LaunchSettings {
+	params: ParamValues;
+	sidecarPaths: string[];
+	extraArgs: string;
+}
 
 class RunStore {
 	state = $state<RunState | null>(null);
@@ -10,6 +16,8 @@ class RunStore {
 	busy = $state(false);
 	// the model that the Run page should preselect
 	draftModelId = $state<string | null>(null);
+	// settings that the Run page should start from, in place of the last used ones
+	draftSettings = $state<LaunchSettings | null>(null);
 
 	async load() {
 		const snapshot = await api.run();

@@ -1,10 +1,14 @@
 import {
 	EngineId,
+	estimateMemory,
+	FitLevel,
 	GpuVendor,
 	type HardwareInfo,
 	ModelFileRole,
 	type ParamSpec,
-	ParamType
+	ParamType,
+	type ParamValue,
+	recommendParams
 } from '@loadout/shared';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,8 +19,10 @@ import type {
 	AdapterRelease,
 	EngineAdapter,
 	LaunchInput,
-	ReleaseFile
+	ReleaseFile,
+	TuneInput
 } from './adapter.ts';
+import type { TuneStage } from '../optimize/search.ts';
 
 const RELEASES_URL = 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=15';
 const ASSET_NAME = /^llama-(b\d+)-bin-win-(.+)-x64\.zip$/;
@@ -196,6 +202,51 @@ export function parseReleases(raw: GithubRelease[], hardware: HardwareInfo): Ada
 	return releases;
 }
 
+const UBATCH_SIZES = [512, 1024, 2048];
+// steps tried on each side of the starting number of layers
+const LAYER_STEPS = [-4, -2, 0, 2];
+
+export function tuneStages({ model, hardware, params }: TuneInput): TuneStage[] {
+	const stages: TuneStage[] = [];
+	const layers = model.metadata?.blockCount ?? 32;
+	const around = (center: number): ParamValue[] => [
+		...new Set(LAYER_STEPS.map((step) => Math.min(Math.max(center + step, 0), layers)))
+	];
+	const split = estimateMemory(model, params, hardware).fit !== FitLevel.GPU;
+	if (split) {
+		// how much stays in VRAM is the biggest trade between speed and memory
+		const recommended = recommendParams(model, hardware);
+		const number = (key: string) =>
+			typeof params[key] === 'number' ? params[key] : (recommended[key] as number | null);
+		if ((model.metadata?.expertCount ?? 0) > 0) {
+			stages.push({
+				key: 'cpuMoeLayers',
+				label: 'MoE layers on CPU',
+				values: around(number('cpuMoeLayers') ?? Math.floor(layers / 2))
+			});
+		} else {
+			stages.push({
+				key: 'gpuLayers',
+				label: 'GPU layers',
+				values: around(Math.min(number('gpuLayers') ?? layers, layers))
+			});
+		}
+	}
+	stages.push({ key: 'ubatch', label: 'micro-batch size', values: UBATCH_SIZES });
+	if (split) {
+		// threads only matter for the part that runs on the CPU
+		const { physicalCores, logicalCores } = hardware.cpu;
+		stages.push({
+			key: 'threads',
+			label: 'CPU threads',
+			values: [
+				...new Set([Math.max(1, Math.floor(physicalCores / 2)), physicalCores, logicalCores])
+			]
+		});
+	}
+	return stages;
+}
+
 export const llamaCppAdapter: EngineAdapter = {
 	id: EngineId.LLAMA_CPP,
 	name: 'llama.cpp',
@@ -255,6 +306,7 @@ export const llamaCppAdapter: EngineAdapter = {
 
 	healthUrl: (port) => `http://127.0.0.1:${port}/health`,
 	chatUrl: (port) => `http://127.0.0.1:${port}/v1/chat/completions`,
+	tuneStages,
 
 	nativeBench: {
 		exe: 'llama-bench.exe',

@@ -1,11 +1,17 @@
-import { type BenchRequest, type BenchResult, JobStatus } from '@loadout/shared';
+import {
+	type BenchRequest,
+	type BenchResult,
+	type Job,
+	JobStatus,
+	type OptimizeRequest
+} from '@loadout/shared';
 import { api } from '#lib/services/api.ts';
 import { enginesStore } from './engines.svelte.ts';
 
 class BenchStore {
 	results = $state<BenchResult[] | null>(null);
 	error = $state<string | null>(null);
-	// the job of the benchmark started from this page
+	// the benchmark or tuning job started from this page
 	private jobId = $state<string | null>(null);
 
 	async load() {
@@ -20,9 +26,12 @@ class BenchStore {
 		return this.jobId !== null && enginesStore.jobs.get(this.jobId)?.status === JobStatus.RUNNING;
 	}
 
-	async start(request: BenchRequest) {
+	start = (request: BenchRequest) => this.track(() => api.startBench(request));
+	tune = (request: OptimizeRequest) => this.track(() => api.startOptimize(request));
+
+	private async track(begin: () => Promise<Job>) {
 		try {
-			const job = await api.startBench(request);
+			const job = await begin();
 			enginesStore.jobs.set(job.id, job);
 			this.jobId = job.id;
 			this.error = null;

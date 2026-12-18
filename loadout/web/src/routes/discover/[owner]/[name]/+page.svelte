@@ -1,5 +1,12 @@
 <script lang="ts">
-	import { DownloadStatus, type HfFile, type HfRepo, ModelFileRole } from '@loadout/shared';
+	import {
+		DownloadStatus,
+		FitLevel,
+		fitOf,
+		type HfFile,
+		type HfRepo,
+		ModelFileRole
+	} from '@loadout/shared';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Check from '@lucide/svelte/icons/check';
 	import Download from '@lucide/svelte/icons/download';
@@ -8,7 +15,7 @@
 	import { api } from '#lib/services/api.ts';
 	import { downloadsStore } from '#lib/stores/downloads.svelte.ts';
 	import { hardwareStore } from '#lib/stores/hardware.svelte.ts';
-	import { FIT_LABEL, FitLevel, fitOf } from '#lib/utils/fit.ts';
+	import { FIT_LABEL } from '#lib/utils/fit.ts';
 	import { formatBytes, formatContext, formatCount, formatParams } from '#lib/utils/format.ts';
 
 	const repoId = $derived(`${page.params.owner}/${page.params.name}`);

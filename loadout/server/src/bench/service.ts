@@ -15,6 +15,11 @@ import type { ResolvedLaunch, Runner } from '../runner/runner.ts';
 import { httpBench } from './http-bench.ts';
 import type { BenchStore, NewBenchResult } from './store.ts';
 
+export type Measured = Pick<
+	NewBenchResult,
+	'promptTokens' | 'genTokens' | 'promptTps' | 'genTps' | 'ttftMs' | 'loadMs'
+>;
+
 const LOAD_TIMEOUT_MS = 15 * 60 * 1000;
 const NATIVE_TIMEOUT_MS = 30 * 60 * 1000;
 
@@ -73,24 +78,11 @@ export class BenchService {
 				try {
 					const measured =
 						kind === BenchKind.SERVER
-							? await this.viaServer(launch, sizes, handle)
+							? await this.measure(launch, sizes, handle.signal, (progress, message) =>
+									handle.update(progress, message)
+								)
 							: await this.viaTool(launch, sizes, handle);
-					const hardware = await this.deps.getHardware();
-					this.deps.store.add({
-						kind,
-						engine: launch.adapter.id,
-						engineVersion: launch.install.version,
-						engineVariant: launch.install.variant,
-						modelId: launch.model.id,
-						modelName: launch.model.name,
-						quant: launch.model.quant,
-						params: launch.params,
-						extraArgs: kind === BenchKind.SERVER ? launch.extraArgs : '',
-						repetitions: sizes.repetitions,
-						gpu: hardware.gpus[0]?.name ?? null,
-						...measured
-					});
-					this.deps.bus.emit({ type: 'bench_changed' });
+					await this.record(launch, kind, sizes, measured);
 				} finally {
 					runner.release();
 				}
@@ -99,30 +91,55 @@ export class BenchService {
 		);
 	}
 
-	private async viaServer(
+	// Adds a measurement to the history.
+	async record(
+		launch: ResolvedLaunch,
+		kind: BenchKind,
+		sizes: BenchSizes,
+		measured: Measured
+	): Promise<void> {
+		const hardware = await this.deps.getHardware();
+		this.deps.store.add({
+			kind,
+			engine: launch.adapter.id,
+			engineVersion: launch.install.version,
+			engineVariant: launch.install.variant,
+			modelId: launch.model.id,
+			modelName: launch.model.name,
+			quant: launch.model.quant,
+			params: launch.params,
+			extraArgs: kind === BenchKind.SERVER ? launch.extraArgs : '',
+			repetitions: sizes.repetitions,
+			gpu: hardware.gpus[0]?.name ?? null,
+			...measured
+		});
+		this.deps.bus.emit({ type: 'bench_changed' });
+	}
+
+	// Starts the engine's server, measures it and stops it. The caller holds the runner.
+	async measure(
 		launch: ResolvedLaunch,
 		sizes: BenchSizes,
-		handle: JobHandle
-	): Promise<
-		Pick<
-			NewBenchResult,
-			'promptTokens' | 'genTokens' | 'promptTps' | 'genTps' | 'ttftMs' | 'loadMs'
-		>
-	> {
+		signal: AbortSignal,
+		onProgress: (progress: number | null, message: string) => void,
+		// runs after the measurement, while the model is still loaded
+		whileLoaded?: () => Promise<void>
+	): Promise<Measured> {
 		const { runner } = this.deps;
-		handle.update(null, 'Loading the model');
+		onProgress(null, 'Loading the model');
 		const started = performance.now();
 		runner.launch(launch);
 		try {
-			await runner.waitUntilRunning(handle.signal, LOAD_TIMEOUT_MS);
+			await runner.waitUntilRunning(signal, LOAD_TIMEOUT_MS);
 			const loadMs = performance.now() - started;
 			const measured = await httpBench({
 				chatUrl: launch.adapter.chatUrl(runner.port),
 				...sizes,
-				signal: handle.signal,
+				signal,
 				onProgress: (done, total) =>
-					handle.update(done / total, done === 0 ? 'Warming up' : `Run ${done} of ${total - 1}`)
+					onProgress(done / total, done === 0 ? 'Warming up' : `Run ${done} of ${total - 1}`)
 			});
+			await whileLoaded?.();
 			return { ...measured, loadMs };
 		} finally {
 			await runner.stop();
@@ -133,12 +150,7 @@ export class BenchService {
 		launch: ResolvedLaunch,
 		sizes: BenchSizes,
 		handle: JobHandle
-	): Promise<
-		Pick<
-			NewBenchResult,
-			'promptTokens' | 'genTokens' | 'promptTps' | 'genTps' | 'ttftMs' | 'loadMs'
-		>
-	> {
+	): Promise<Measured> {
 		const tool = launch.adapter.nativeBench!;
 		handle.update(null, `Running ${tool.exe}`);
 		const { stdout } = await run(

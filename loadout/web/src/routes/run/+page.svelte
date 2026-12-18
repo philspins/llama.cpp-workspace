@@ -4,27 +4,34 @@
 		ModelFileRole,
 		ParamType,
 		type ParamValues,
+		recommendParams,
 		RunStatus
 	} from '@loadout/shared';
 	import Copy from '@lucide/svelte/icons/copy';
 	import Gauge from '@lucide/svelte/icons/gauge';
 	import Play from '@lucide/svelte/icons/play';
+	import Save from '@lucide/svelte/icons/save';
+	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import Square from '@lucide/svelte/icons/square';
 	import { onMount, tick, untrack } from 'svelte';
+	import EstimatePanel from '#lib/components/EstimatePanel.svelte';
 	import { benchStore } from '#lib/stores/bench.svelte.ts';
 	import { enginesStore } from '#lib/stores/engines.svelte.ts';
+	import { hardwareStore } from '#lib/stores/hardware.svelte.ts';
 	import { libraryStore } from '#lib/stores/library.svelte.ts';
-	import { runStore } from '#lib/stores/run.svelte.ts';
+	import { profilesStore } from '#lib/stores/profiles.svelte.ts';
+	import { type LaunchSettings, runStore } from '#lib/stores/run.svelte.ts';
 	import { formatBytes } from '#lib/utils/format.ts';
 
 	const STORAGE_PREFIX = 'loadout.launch.';
 
-	interface SavedLaunch {
+	interface SavedLaunch extends LaunchSettings {
 		installId: string;
-		params: ParamValues;
-		sidecarPaths: string[];
-		extraArgs: string;
 	}
+
+	// values of the profile picker that are not saved profiles
+	const LAST_USED = 'last';
+	const RECOMMENDED = 'recommended';
 
 	let modelId = $state('');
 	let installId = $state('');
@@ -36,6 +43,9 @@
 	let promptTokens = $state(1024);
 	let genTokens = $state(128);
 	let repetitions = $state(3);
+	let profileChoice = $state(LAST_USED);
+	let profileName = $state('');
+	let findMaxContext = $state(false);
 
 	const models = $derived((libraryStore.library?.models ?? []).filter((model) => model.complete));
 	const model = $derived(models.find((item) => item.id === modelId));
@@ -71,13 +81,73 @@
 			if (!installs.some((item) => item.id === installId)) {
 				installId = installs.find((item) => item.id === saved?.installId)?.id ?? installs[0].id;
 			}
-			const defaults = Object.fromEntries((specs ?? []).map((spec) => [spec.key, spec.default]));
-			params = { ...defaults, ...(saved?.params ?? {}) };
-			const known = new Set((model?.sidecars ?? []).map((file) => file.path));
-			sidecarPaths = (saved?.sidecarPaths ?? []).filter((file) => known.has(file));
-			extraArgs = saved?.extraArgs ?? '';
+			apply(runStore.draftSettings ?? saved);
+			runStore.draftSettings = null;
+			profileChoice = LAST_USED;
 		});
 	});
+
+	const defaults = $derived(
+		Object.fromEntries((engine?.params ?? []).map((spec) => [spec.key, spec.default]))
+	);
+	const profiles = $derived(engine ? profilesStore.of(modelId, engine.id) : []);
+	const sidecarBytes = $derived(
+		(model?.sidecars ?? [])
+			.filter((file) => sidecarPaths.includes(file.path))
+			.reduce((sum, file) => sum + file.sizeBytes, 0)
+	);
+
+	// Fills the form; settings the source does not name fall back to the engine defaults.
+	function apply(settings: Partial<LaunchSettings> | null) {
+		const known = new Set(engine?.params.map((spec) => spec.key));
+		const wanted = Object.entries(settings?.params ?? {}).filter(([key]) => known.has(key));
+		params = { ...defaults, ...Object.fromEntries(wanted) };
+		const files = new Set((model?.sidecars ?? []).map((file) => file.path));
+		sidecarPaths = (settings?.sidecarPaths ?? []).filter((file) => files.has(file));
+		extraArgs = settings?.extraArgs ?? '';
+	}
+
+	function chooseProfile() {
+		if (profileChoice === LAST_USED) return;
+		if (profileChoice === RECOMMENDED) {
+			if (model && hardwareStore.info) {
+				apply({ params: recommendParams(model, hardwareStore.info), sidecarPaths, extraArgs });
+			}
+			return;
+		}
+		const profile = profiles.find((item) => String(item.id) === profileChoice);
+		if (profile) apply(profile);
+	}
+
+	async function saveProfile() {
+		if (!engine) return;
+		const saved = await profilesStore.save({
+			modelId,
+			engine: engine.id,
+			name: profileName,
+			params,
+			sidecarPaths,
+			extraArgs
+		});
+		if (saved) {
+			profileChoice = String(saved.id);
+			profileName = '';
+		}
+	}
+
+	function tune() {
+		save();
+		void benchStore.tune({
+			installId,
+			modelId,
+			params,
+			sidecarPaths,
+			extraArgs,
+			promptTokens,
+			genTokens,
+			findMaxContext
+		});
+	}
 
 	$effect(() => {
 		// read the length so new lines trigger the scroll
@@ -254,6 +324,41 @@
 		{/if}
 
 		{#if engine}
+			<fieldset class="flex flex-wrap items-end gap-3" disabled={runStore.active}>
+				<label class="flex min-w-64 flex-col gap-2">
+					<span class="font-medium">Settings from</span>
+					<select class={control} bind:value={profileChoice} onchange={chooseProfile}>
+						<option value={LAST_USED}>Last used</option>
+						<option value={RECOMMENDED}>Recommended for this machine</option>
+						{#each profiles as profile (profile.id)}
+							<option value={String(profile.id)}>{profile.name}</option>
+						{/each}
+					</select>
+				</label>
+				<label class="flex w-56 flex-col gap-2">
+					<span class="text-sm text-dim">Save the settings below as</span>
+					<input
+						class={control}
+						type="text"
+						maxlength="60"
+						placeholder="Profile name"
+						bind:value={profileName}
+					/>
+				</label>
+				<button
+					type="button"
+					disabled={profileName.trim() === ''}
+					class="flex items-center gap-2 rounded-lg border border-line px-4 py-2 hover:border-accent hover:text-accent disabled:opacity-60"
+					onclick={saveProfile}
+				>
+					<Save class="size-4" aria-hidden="true" />
+					Save profile
+				</button>
+				{#if profilesStore.error}
+					<p class="w-full text-bad" role="alert">{profilesStore.error}</p>
+				{/if}
+			</fieldset>
+
 			<fieldset disabled={runStore.active}>
 				<legend class="mb-3 font-medium">Launch parameters</legend>
 				<div class="grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -299,6 +404,9 @@
 					/>
 				</label>
 			</fieldset>
+			{#if model}
+				<EstimatePanel {model} engine={engine.id} {params} {sidecarBytes} />
+			{/if}
 		{/if}
 
 		{#if !runStore.active || benchStore.running}
@@ -342,8 +450,26 @@
 						onclick={benchmark}
 					>
 						<Gauge class="size-4" aria-hidden="true" />
-						{benchStore.running ? 'Benchmark running...' : 'Benchmark'}
+						{benchStore.running ? 'Working...' : 'Benchmark'}
 					</button>
+					<button
+						type="button"
+						disabled={!model || !engine}
+						title="Tries several settings, measures each and saves the fastest as the Tuned profile"
+						class="flex items-center gap-2 rounded-lg border border-line px-5 py-2.5 font-medium hover:border-accent hover:text-accent disabled:opacity-60"
+						onclick={tune}
+					>
+						<SlidersHorizontal class="size-4" aria-hidden="true" />
+						Tune
+					</button>
+					<label class="flex items-center gap-2 py-2.5 text-sm text-dim">
+						<input
+							type="checkbox"
+							class="size-4 accent-(--color-accent)"
+							bind:checked={findMaxContext}
+						/>
+						Tune also looks for the largest context
+					</label>
 				</fieldset>
 			</div>
 			{#if benchStore.error}

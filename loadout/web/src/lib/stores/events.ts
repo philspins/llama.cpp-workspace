@@ -4,6 +4,7 @@ import { downloadsStore } from './downloads.svelte.ts';
 import { enginesStore } from './engines.svelte.ts';
 import { hardwareStore } from './hardware.svelte.ts';
 import { libraryStore } from './library.svelte.ts';
+import { profilesStore } from './profiles.svelte.ts';
 import { runStore } from './run.svelte.ts';
 
 // Loads the live state and keeps it current from the server event stream.
@@ -12,6 +13,8 @@ export function connectEvents(): () => void {
 	void downloadsStore.load();
 	void enginesStore.load();
 	void runStore.load();
+	void profilesStore.load();
+	void benchStore.load();
 
 	const source = new EventSource('/api/events');
 	source.onmessage = (message) => {
@@ -41,6 +44,9 @@ export function connectEvents(): () => void {
 				break;
 			case 'bench_changed':
 				void benchStore.load();
+				break;
+			case 'profiles_changed':
+				void profilesStore.load();
 				break;
 			case 'run_log':
 				runStore.addLog(event.lines);

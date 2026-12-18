@@ -16,6 +16,9 @@ import { badRequest, HttpError } from './errors.ts';
 import { detectHardware } from './hardware/detect.ts';
 import { JobTracker } from './jobs.ts';
 import { LibraryService } from './library/library.ts';
+import { OptimizeService } from './optimize/service.ts';
+import { ProfileService } from './profiles/service.ts';
+import { ProfileStore } from './profiles/store.ts';
 import { Runner } from './runner/runner.ts';
 import { isAllowedOrigin, isLocalHost } from './security.ts';
 import { SettingsStore } from './settings.ts';
@@ -68,9 +71,19 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 		bus,
 		getHardware: () => getHardware(false)
 	});
+	const profileStore = new ProfileStore(path.join(config.dataDir, 'loadout.db'));
+	const profiles = new ProfileService({ store: profileStore, engines, bus });
+	const optimize = new OptimizeService({
+		runner,
+		bench,
+		profiles,
+		jobs,
+		getHardware: (refresh = false) => getHardware(refresh)
+	});
 	app.addHook('onClose', async () => {
 		await runner.stop();
 		benchStore.close();
+		profileStore.close();
 	});
 
 	app.addHook('onRequest', async (request, reply) => {
@@ -212,6 +225,15 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 		bench.remove(Number(idParam(request)));
 		return { ok: true };
 	});
+
+	app.get('/api/profiles', async () => profiles.list());
+	app.post('/api/profiles', async (request) => profiles.saveFromRequest(request.body));
+	app.delete('/api/profiles/:id', async (request) => {
+		profiles.remove(Number(idParam(request)));
+		return { ok: true };
+	});
+
+	app.post('/api/optimize', async (request) => optimize.start(request.body));
 
 	app.get('/api/run', async () => runner.snapshot());
 	app.post('/api/run', async (request) => runner.start(request.body));

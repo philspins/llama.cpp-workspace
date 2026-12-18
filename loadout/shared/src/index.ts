@@ -1,3 +1,5 @@
+export * from './estimate.ts';
+
 export const APP_NAME = 'Loadout';
 
 export const DEFAULT_MANAGER_PORT = 8642;
@@ -100,6 +102,11 @@ export interface ModelMetadata {
 	embeddingLength: number | null;
 	headCount: number | null;
 	headCountKv: number | null;
+	// size of one attention key and value per head, when it differs from embedding / heads
+	keyLength: number | null;
+	valueLength: number | null;
+	// hybrid models: only every Nth layer has attention, and so a KV cache
+	fullAttentionInterval: number | null;
 	expertCount: number | null;
 	hasChatTemplate: boolean;
 	baseModel: string | null;
@@ -391,6 +398,46 @@ export interface BenchResult {
 	gpu: string | null;
 }
 
+export const ProfileKind = {
+	USER: 'user',
+	// written by the optimizer
+	TUNED: 'tuned'
+} as const;
+export type ProfileKind = (typeof ProfileKind)[keyof typeof ProfileKind];
+
+// A saved set of launch parameters for one model on one engine.
+export interface Profile {
+	id: number;
+	modelId: string;
+	engine: EngineId;
+	name: string;
+	kind: ProfileKind;
+	params: ParamValues;
+	sidecarPaths: string[];
+	extraArgs: string;
+	// how it was found, for a tuned profile
+	note: string | null;
+	updatedAt: string;
+}
+
+// Saving under a name that exists for the model and engine replaces that profile.
+export interface ProfileRequest {
+	modelId: string;
+	engine: EngineId;
+	name: string;
+	params: ParamValues;
+	sidecarPaths: string[];
+	extraArgs: string;
+}
+
+export interface OptimizeRequest extends LaunchRequest {
+	// the request to make fast: tokens of new prompt and tokens of answer
+	promptTokens: number;
+	genTokens: number;
+	// also look for the largest context that keeps the speed
+	findMaxContext: boolean;
+}
+
 export type ServerEvent =
 	| { type: 'download'; download: Download }
 	| { type: 'download_removed'; id: string }
@@ -400,4 +447,5 @@ export type ServerEvent =
 	| { type: 'engines_changed' }
 	| { type: 'run_state'; state: RunState }
 	| { type: 'run_log'; lines: string[] }
-	| { type: 'bench_changed' };
+	| { type: 'bench_changed' }
+	| { type: 'profiles_changed' };

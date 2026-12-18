@@ -12,8 +12,12 @@ It is being built in phases. Working today:
 - Engines: finds llama.cpp builds you already have (`nvidia\bin`, `build\Release*\bin`, `LLAMA_CUDA_BIN`, folders added in Settings) and installs releases from GitHub, checked against the published SHA-256
 - Run: launch a model with a chosen engine build and parameters, see the command, the live log and the endpoint URL, stop it
 - Benchmarks: measure prompt and generation speed either through the engine's server (also gives time to first token and load time) or with `llama-bench`, one at a time and cancelable; every result is kept with its full parameter set and compared on the Benchmarks page
+- Estimates: for any launch settings, where the model would sit (GPU and system memory) against what this machine has, and the speed to expect from the benchmark history. The memory figures are computed from the model file, not measured
+- Recommended settings per model, saved launch profiles, and a model page with its quantizations, profiles and benchmarks
+- Tune: tries the settings that matter for the model on this machine (how much stays on the GPU, micro-batch size, CPU threads, optionally the largest context), benchmarks each and saves the fastest as the "Tuned" profile
+- Recommended for this machine: trending Hugging Face models with the quantizations that suit it
 
-Still to come: the Strata and Magnitude engines, estimates and the optimizer.
+Still to come: the Strata and Magnitude engines.
 
 ## Run it
 

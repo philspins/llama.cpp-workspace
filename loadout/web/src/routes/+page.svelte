@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import MachineSummary from '#lib/components/MachineSummary.svelte';
 	import ModelCard from '#lib/components/ModelCard.svelte';
+	import RecommendedModels from '#lib/components/RecommendedModels.svelte';
 	import { hardwareStore } from '#lib/stores/hardware.svelte.ts';
 	import { libraryStore } from '#lib/stores/library.svelte.ts';
 	import { formatBytes } from '#lib/utils/format.ts';
@@ -84,3 +85,7 @@
 		</ul>
 	{/if}
 </section>
+
+{#if hardwareStore.info}
+	<RecommendedModels hardware={hardwareStore.info} />
+{/if}

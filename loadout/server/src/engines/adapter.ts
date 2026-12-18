@@ -7,6 +7,7 @@ import type {
 	ParamSpec,
 	ParamValues
 } from '@loadout/shared';
+import type { TuneStage } from '../optimize/search.ts';
 
 export interface ReleaseFile {
 	name: string;
@@ -49,6 +50,15 @@ export interface EngineAdapter {
 	// the OpenAI-compatible chat completions endpoint
 	chatUrl(port: number): string;
 	nativeBench?: NativeBench;
+	// settings worth trying for this model on this machine, in the order to try them
+	tuneStages?(input: TuneInput): TuneStage[];
+}
+
+export interface TuneInput {
+	model: LocalModel;
+	hardware: HardwareInfo;
+	// the starting point of the search
+	params: ParamValues;
 }
 
 export interface BenchSizes {

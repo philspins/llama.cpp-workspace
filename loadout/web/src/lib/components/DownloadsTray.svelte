@@ -14,7 +14,8 @@
 	const items = $derived([...downloadsStore.items.values()]);
 	const jobs = $derived([...enginesStore.jobs.values()]);
 
-	let open = $state(true);
+	// closed until something runs, so it does not cover the page
+	let open = $state(false);
 	const DOWNLOAD_ACTIVE: DownloadStatus[] = [
 		DownloadStatus.QUEUED,
 		DownloadStatus.DOWNLOADING,
@@ -24,6 +25,10 @@
 		jobs.filter((job) => job.status === JobStatus.RUNNING).length +
 			items.filter((item) => DOWNLOAD_ACTIVE.includes(item.status)).length
 	);
+
+	$effect(() => {
+		if (activeCount > 0) open = true;
+	});
 
 	const ignore = () => {
 		// the job list shows the outcome
