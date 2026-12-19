@@ -24,8 +24,8 @@ to a local llama.cpp server instead of Anthropic. Every other folder, and your g
 
 ## Using the local model in another repo
 
-`use-model.ps1` switches any repo between live Claude, the local model, and a llama-server on another
-computer by adding/removing the same env keys in that repo's `.claude/settings.local.json` (other settings in the file are kept),
+`use-model.ps1` switches any repo between live Claude, the local model, a llama-server on another
+computer, and Atomic Chat, by adding/removing the same env keys in that repo's `.claude/settings.local.json` (other settings in the file are kept),
 and keeps that file out of git via `.git/info/exclude` (no tracked files change):
 
 ```powershell
@@ -33,6 +33,7 @@ cd claude-local      # from the root of this repo (or give the full path to the 
 $repo = 'C:\path\to\other-repo'
 .\use-model.ps1 local  -Repo $repo   # local model
 .\use-model.ps1 remote 192.168.1.50 -Repo $repo   # server on another computer (IP or host name)
+.\use-model.ps1 atomic -Repo $repo   # Atomic Chat on dark-quasar.local (or give an address)
 .\use-model.ps1 claude -Repo $repo   # back to live Claude
 .\use-model.ps1 status -Repo $repo
 ```
@@ -49,6 +50,15 @@ If `remote` reports that nothing answered and the request just times out, check 
 computer that the server listens on `0.0.0.0` (`Get-NetTCPConnection -LocalPort 8080 -State Listen`
 should not show `127.0.0.1`). Windows silently drops connections to a port nobody is listening on at
 that address, so a localhost-only server looks the same as a blocked port.
+
+**Atomic Chat.** `atomic [address]` points the repo at [Atomic Chat](../atomic-chat/)'s API
+(`http://dark-quasar.local:1337` by default), which also serves the Anthropic `/v1/messages`
+endpoint. Unlike llama-server, Atomic Chat picks the engine by model name, so `atomic` asks it which
+model is loaded and writes that name (and its context size, as `CLAUDE_CODE_MAX_CONTEXT_TOKENS`) into
+the settings. It does not load a model on request: load one in the app first, and run `atomic` again
+after you switch models. When you use a host name, add it in the app under Settings -> Local API
+Server -> Trusted Hosts (for example `dark-quasar.local`), otherwise it answers HTTP 403. Give
+`-ApiKey` if you set an API key there. `status` shows whether the configured model is still loaded.
 
 Switching affects **new** sessions only: start a new Claude conversation in VS Code (or reload the
 window). From a terminal you can also do a one-off local session without switching anything:
