@@ -34,6 +34,7 @@ $repo = 'C:\path\to\other-repo'
 .\use-model.ps1 local  -Repo $repo   # local model
 .\use-model.ps1 remote 192.168.1.50 -Repo $repo   # server on another computer (IP or host name)
 .\use-model.ps1 atomic -Repo $repo   # Atomic Chat on dark-quasar.local (or give an address)
+.\use-model.ps1 magnitude 192.168.0.24 -ApiKey $key -Repo $repo   # Magnitude
 .\use-model.ps1 claude -Repo $repo   # back to live Claude
 .\use-model.ps1 status -Repo $repo
 ```
@@ -59,6 +60,16 @@ the settings. It does not load a model on request: load one in the app first, an
 after you switch models. When you use a host name, add it in the app under Settings -> Local API
 Server -> Trusted Hosts (for example `dark-quasar.local`), otherwise it answers HTTP 403. Give
 `-ApiKey` if you set an API key there. `status` shows whether the configured model is still loaded.
+
+**Magnitude.** `magnitude [address] -ApiKey <key>` points the repo at Magnitude's Anthropic API
+(`http://dark-quasar.local:10100/inference/anthropic` by default). Like Atomic Chat it picks the engine
+by model name, so `magnitude` reads its model list (`/inference/v1/models`) and writes the model name
+and context size into the settings; with more than one model in its models folder, give `-Model`.
+Magnitude loads the model on the first request, which can take a minute. It needs its API key from
+other computers (the key ends up in the repo's `settings.local.json`, which stays out of git). It
+accepts IP addresses as they are, but a host name such as `dark-quasar.local` only when it is listed
+under `network.allowedHosts` in `%USERPROFILE%\.magnitude\config.json` on that computer (HTTP 421
+otherwise), so either add it there or use the IP address: `magnitude 192.168.0.24 -ApiKey <key>`.
 
 Switching affects **new** sessions only: start a new Claude conversation in VS Code (or reload the
 window). From a terminal you can also do a one-off local session without switching anything:
