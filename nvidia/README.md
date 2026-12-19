@@ -13,8 +13,8 @@ the repo: you can copy just `nvidia\` to another machine. For the Intel laptop s
 
 ```powershell
 .\nvidia\install-llama.ps1             # latest release, CUDA 12.4 build, into nvidia\bin
-.\nvidia\download-models.ps1           # Qwen4-35B-A3B-Unbound, 26.2 GiB, resumable
-.\nvidia\launch-qwen.ps1               # OpenAI-compatible server + web UI on http://127.0.0.1:8080
+.\nvidia\download-models.ps1 -Only moe,engram-q8,mmproj-q8   # Qwen4-35B-A3B-Unbound + the files its defaults use, resumable
+.\nvidia\launch-qwen.ps1               # OpenAI-compatible server + web UI on port 8080, all network addresses
 ```
 
 To update llama.cpp, run `install-llama.ps1` again. `nvidia\bin\VERSION.txt` shows the installed tag.
@@ -57,7 +57,8 @@ The script keeps the 10.7 GiB per-layer embedding table on the CPU (read from di
 splits the expert weights: the first `-CpuMoeLayers` layers stay in system RAM, the rest go to VRAM.
 
 Measured on an RTX 3080 Ti (12 GB) on 2026-12-17 with `bench.ps1` and `find-max-ctx.ps1`
-(results in `bench-results\`). Settings for Claude Code:
+(results in `bench-results\`). Settings for Claude Code, which are also the launcher's defaults
+(so `.\nvidia\launch-qwen.ps1` alone does the same):
 
 ```powershell
 .\nvidia\launch-qwen.ps1 -Ctx 180224 -CpuMoeLayers 24 -UBatch 2048 -Threads 24 -Parallel 1 -Engram q8 -Vision q8
