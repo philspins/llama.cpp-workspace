@@ -45,6 +45,10 @@ if ($Use -eq 'remote') {
     $remotePort = if ($m.Groups['port'].Success) { [int]$m.Groups['port'].Value } else { $Port }
     if ($remotePort -lt 1 -or $remotePort -gt 65535) { throw "Port $remotePort is out of range (1-65535)." }
     $BaseUrl = "http://$($m.Groups['host'].Value):$remotePort"
+} elseif ($Address -and -not $PSBoundParameters.ContainsKey('Repo') -and (Test-Path -LiteralPath $Address -PathType Container)) {
+    # `use-model.ps1 claude C:\some\repo`: the second positional argument is the repo, not an address.
+    $Repo = $Address
+    $Address = $null
 } elseif ($Address) {
     throw "An address only applies to 'remote'."
 }
