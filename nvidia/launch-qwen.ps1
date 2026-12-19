@@ -9,8 +9,9 @@
     MoE experts           12.64 GiB -> split: the first -CpuMoeLayers layers in system RAM, the rest in VRAM
     everything else        2.82 GiB -> GPU (attention, shared weights, output)
   Each layer's experts are ~0.3 GiB. With 12 GB of VRAM, about 7 GiB is left for experts after the
-  other weights, the KV cache, the compute buffers and the Windows desktop. The default of 20 CPU
-  layers is an ESTIMATE; tune it on the machine:
+  other weights, the KV cache, the compute buffers and the Windows desktop. The default of 24 CPU
+  layers fits an RTX 3080 Ti (12 GB) with the other defaults (measured with .\nvidia\bench.ps1 and
+  .\nvidia\find-max-ctx.ps1, see nvidia\README.md); tune it on another machine:
     - out-of-memory error at load  -> raise -CpuMoeLayers (e.g. 24)
     - nvidia-smi shows > 1 GiB free -> lower it by 2-3 at a time; each layer moved to the GPU is faster
   --fit (llama.cpp's automatic fitting) can't be used: it refuses to run when -ot is set.
@@ -20,42 +21,46 @@
   (llama.cpp can't unmap them on Windows).
 
   Engram table precision (-Engram): part 2 of the download holds the per-layer embedding ("engram")
-  table at IQ4_NL. -Engram q8 swaps in the publisher's standalone Q8_0 table (20.3 GiB, download with
-  .\nvidia\download-models.ps1 -Only engram-q8) via --ple; llama.cpp then skips part 2, so it can stay
-  in the same folder. The table is CPU-side and read lazily from disk either way, so Q8_0 needs no
-  extra VRAM; it trades disk space (and some file cache) for less quantization error.
+  table at IQ4_NL. -Engram q8 (the default) swaps in the publisher's standalone Q8_0 table (20.3 GiB,
+  download with .\nvidia\download-models.ps1 -Only engram-q8) via --ple; llama.cpp then skips part 2,
+  so it can stay in the same folder. The table is CPU-side and read lazily from disk either way, so
+  Q8_0 needs no extra VRAM; it trades disk space (and some file cache) for less quantization error.
+
+  The defaults are the settings for Claude Code on an RTX 3080 Ti: 180K context, one slot, Q8_0
+  engram table, vision projector on the CPU, and listening on all network addresses (no API key, so
+  use it on a network you trust; -ListenHost 127.0.0.1 for this machine only).
 
 .EXAMPLE
-  .\nvidia\launch-qwen.ps1
-  .\nvidia\launch-qwen.ps1 -Engram q8                  # higher-precision Q8_0 embedding table
-  .\nvidia\launch-qwen.ps1 -Vision q8                  # accept images (projector on the CPU)
-  .\nvidia\launch-qwen.ps1 -CpuMoeLayers 16 -Ctx 32768
-  .\nvidia\launch-qwen.ps1 -Parallel 1                 # one client (e.g. Claude Code): keeps its prompt cache
+  .\nvidia\launch-qwen.ps1                             # the Claude Code settings (see above)
+  .\nvidia\launch-qwen.ps1 -ListenHost 127.0.0.1       # this machine only
+  .\nvidia\launch-qwen.ps1 -Engram iq4nl -Vision none  # without the engram-q8 and mmproj-q8 downloads
+  .\nvidia\launch-qwen.ps1 -CpuMoeLayers 26 -Ctx 32768
+  .\nvidia\launch-qwen.ps1 -Parallel 0                 # llama-server's default 4 slots, for several clients
   .\nvidia\launch-qwen.ps1 -Extra '--temp','0.6'
 #>
 param(
-    [int]$Ctx = 16384,
+    [int]$Ctx = 180224,
     [int]$Port = 8080,
     # Number of layers (from the first) whose MoE experts stay in system RAM. 0 = all experts on the GPU.
-    [int]$CpuMoeLayers = 20,
+    [int]$CpuMoeLayers = 24,
     [ValidateSet('dio', 'none', 'mmap')][string]$LoadMode = 'dio',
-    # Server slots (-np). 0 = llama-server default (4). Use 1 for a single client such as Claude Code,
+    # Server slots (-np). 0 = llama-server default (4). 1 suits a single client such as Claude Code,
     # so background requests can't evict the main conversation from the prompt cache.
-    [int]$Parallel = 0,
-    # CPU threads for the CPU-side experts. 0 = llama.cpp default. Physical-core count is usually best.
-    [int]$Threads = 0,
+    [int]$Parallel = 1,
+    # CPU threads for the CPU-side experts. 0 = llama.cpp default. 24 was fastest on an i9-14900KF.
+    [int]$Threads = 24,
     # Prompt-processing micro-batch (-ub). 0 = llama.cpp default (512). Bigger reads prompts faster but
     # needs a bigger compute buffer in VRAM. .\nvidia\bench.ps1 measures it.
-    [int]$UBatch = 0,
+    [int]$UBatch = 2048,
     # KV cache type. f16 is slightly faster and more precise but uses twice the VRAM per token of context.
     [ValidateSet('q8_0', 'f16')][string]$CacheType = 'q8_0',
-    # Host to listen on. Use 0.0.0.0 to reach the server from other machines on the LAN.
-    [string]$ListenHost = '127.0.0.1',
-    # Embedding (engram) table: iq4nl = the one in part 2 (default), q8 = standalone Q8_0 table.
-    [ValidateSet('iq4nl', 'q8')][string]$Engram = 'iq4nl',
+    # Host to listen on. 0.0.0.0 = all addresses, so other machines on the LAN can reach the server.
+    [string]$ListenHost = '0.0.0.0',
+    # Embedding (engram) table: q8 = standalone Q8_0 table (default), iq4nl = the one in part 2.
+    [ValidateSet('iq4nl', 'q8')][string]$Engram = 'q8',
     # Image input: vision projector (mmproj) to load. none = text only (image requests fail with HTTP 500).
     # Download with .\nvidia\download-models.ps1 -Only mmproj-q8 (586 MiB) or mmproj-bf16 (861 MiB).
-    [ValidateSet('none', 'q8', 'bf16')][string]$Vision = 'none',
+    [ValidateSet('none', 'q8', 'bf16')][string]$Vision = 'q8',
     # Put the projector on the GPU (faster image encoding, but ~0.6-0.9 GiB more VRAM plus its compute
     # buffer). By default it runs on the CPU so it can't push the model or a large -Ctx out of VRAM.
     [switch]$VisionOnGpu,
