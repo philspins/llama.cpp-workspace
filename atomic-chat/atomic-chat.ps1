@@ -18,6 +18,11 @@
                  (the API) in the firewall for private networks.
   trust <host>   Run once on each computer you launch FROM, from an ADMIN PowerShell. Adds <host> to
                  the WinRM TrustedHosts list (needed when the computers are not in a domain).
+  save-credential <host>
+                 Asks for the account on <host> (e.g. dark-quasar\phill), checks it, and saves it for
+                 'launch/stop/status <host>', so you do not need -Credential each time. The password is
+                 encrypted for your user on this computer (DPAPI) and stored in your profile folder. Run it
+                 again after the password changes.
 
   To use the API from other computers, also turn on LAN access once in the app: Settings -> Local API
   Server -> Remote access -> Local network. The app asks you to set an API key for it. Clients then use
@@ -28,8 +33,11 @@
   The computer for launch/stop/status (IP address or host name, e.g. dark-quasar.local). Empty = this one.
 
 .PARAMETER Credential
-  Account on ComputerName for remoting. Default: your current sign-in, which works when both
-  computers have the same user name and password.
+  Account on ComputerName for remoting. Default: the one saved with 'save-credential', else your
+  current sign-in, which works when both computers have the same user name and password.
+  For a Microsoft account, use <host>\<user> and the account password (a Windows Hello PIN does not
+  work over the network). <host> must have seen that password at a sign-in: if "only allow Windows
+  Hello sign-in" is on there, turn it off and sign in there once with the password.
 
 .PARAMETER Tag
   Release tag for 'install', e.g. 'v2.7.3'. Default: the latest release.
@@ -45,13 +53,14 @@
   .\atomic-chat\atomic-chat.ps1 install -Tag v2.7.3
   .\atomic-chat\atomic-chat.ps1 enable-remote                      # admin, on the Atomic Chat computer
   .\atomic-chat\atomic-chat.ps1 trust dark-quasar.local            # admin, on the computer you launch from
+  .\atomic-chat\atomic-chat.ps1 save-credential dark-quasar.local  # on the computer you launch from
   .\atomic-chat\atomic-chat.ps1 launch dark-quasar.local
   .\atomic-chat\atomic-chat.ps1 launch dark-quasar.local -Credential (Get-Credential)
   .\atomic-chat\atomic-chat.ps1 status dark-quasar.local
   .\atomic-chat\atomic-chat.ps1 stop dark-quasar.local
 #>
 param(
-    [Parameter(Mandatory = $true, Position = 0)][ValidateSet('install', 'launch', 'stop', 'status', 'enable-remote', 'trust')][string]$Action,
+    [Parameter(Mandatory = $true, Position = 0)][ValidateSet('install', 'launch', 'stop', 'status', 'enable-remote', 'trust', 'save-credential')][string]$Action,
     [Parameter(Position = 1)][string]$ComputerName,
     [pscredential]$Credential,
     [string]$Tag = 'latest',
@@ -66,7 +75,12 @@ $TaskName = 'Atomic Chat'
 $Signer = 'O=AtomicMail Systems OU'
 
 if ($ComputerName -and $Action -in 'install', 'enable-remote') { throw "'$Action' works on this computer only: run it on $ComputerName itself." }
-if ($Action -eq 'trust' -and -not $ComputerName) { throw "'trust' needs the host name, e.g. .\atomic-chat.ps1 trust dark-quasar.local" }
+if ($Action -in 'trust', 'save-credential' -and -not $ComputerName) { throw "'$Action' needs the host name, e.g. .\atomic-chat.ps1 $Action dark-quasar.local" }
+
+$CredFile = if ($ComputerName) { Join-Path $HOME ('.atomic-chat-' + ($ComputerName.ToLower() -replace '[^\w.-]', '_') + '.xml') }
+if ($ComputerName -and -not $Credential -and $Action -in 'launch', 'stop', 'status' -and (Test-Path -LiteralPath $CredFile)) {
+    $Credential = Import-Clixml -LiteralPath $CredFile
+}
 
 function Test-Admin {
     ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -167,7 +181,7 @@ function Invoke-OnHost([string]$Op) {
     try {
         Invoke-Command @p | Select-Object * -ExcludeProperty PSComputerName, RunspaceId, PSShowComputerName
     } catch [System.Management.Automation.Remoting.PSRemotingTransportException] {
-        throw "Cannot reach $ComputerName over WinRM: $($_.Exception.Message)`nOn $ComputerName run '.\atomic-chat.ps1 enable-remote' (admin). Here run '.\atomic-chat.ps1 trust $ComputerName' (admin). If the user names or passwords differ, add -Credential (Get-Credential)."
+        throw "Cannot reach $ComputerName over WinRM: $($_.Exception.Message)`nOn $ComputerName run '.\atomic-chat.ps1 enable-remote' (admin). Here run '.\atomic-chat.ps1 trust $ComputerName' (admin). If the user names or passwords differ, run '.\atomic-chat.ps1 save-credential $ComputerName' or add -Credential (Get-Credential)."
     }
 }
 
@@ -286,5 +300,17 @@ switch ($Action) {
             Set-Item WSMan:\localhost\Client\TrustedHosts -Value (($list + $ComputerName) -join ',') -Force
             Write-Host "Added $ComputerName to TrustedHosts. Test with: .\atomic-chat.ps1 status $ComputerName"
         }
+    }
+    'save-credential' {
+        $c = if ($Credential) { $Credential } else { Get-Credential -Message "Account on $ComputerName, e.g. $($ComputerName.Split('.')[0])\<user>" }
+        if (-not $c) { throw 'No credential given.' }
+        # Check it first, so a wrong password is not saved.
+        try {
+            Invoke-Command -ComputerName $ComputerName -Credential $c -ScriptBlock { whoami } | Out-Null
+        } catch {
+            throw "$ComputerName did not accept $($c.UserName): $($_.Exception.Message)"
+        }
+        $c | Export-Clixml -LiteralPath $CredFile
+        Write-Host "Saved $($c.UserName) for $ComputerName to $CredFile. Test with: .\atomic-chat.ps1 status $ComputerName"
     }
 }
