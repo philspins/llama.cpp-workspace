@@ -24,6 +24,10 @@
        generation speed at that depth).
     With -Parallel 1 this replaces the conversation cached in the server, so the next Claude Code
     request re-reads its whole prompt once.
+    It also measures other servers with an OpenAI API that return llama-server's "timings" in each
+    response, such as Magnitude: give -ApiPath, -ApiKey and, if it serves several models, -Model.
+    Without /props and /tokenize, it takes the context size from the model list and sizes the prompts
+    from two short calibration requests. VRAM is only recorded when the server runs on this computer.
 
   Results go to nvidia\bench-results\ as CSV.
 
@@ -39,6 +43,7 @@
   .\nvidia\bench.ps1 -DryRun                            # print the llama-bench commands only
   .\nvidia\bench.ps1 -Stages ncmoe -BaseUBatch 2048 -BaseThreads 24   # re-check -CpuMoeLayers at the best batch size
   .\nvidia\bench.ps1 -Mode server -Label 'ncmoe22 ctx128k'
+  .\nvidia\bench.ps1 -Mode server -Server http://192.168.0.24:10100 -ApiPath /inference/v1 -ApiKey $key -Label 'magnitude run1'
 #>
 param(
     [ValidateSet('sweep', 'server')][string]$Mode = 'sweep',
@@ -72,6 +77,9 @@ param(
 
     # --- server ---
     [string]$Server = 'http://127.0.0.1:8080',
+    [string]$ApiPath = '/v1',   # path of the OpenAI API under -Server, e.g. /inference/v1 for Magnitude
+    [string]$ApiKey = '',
+    [string]$Model = '',        # model name to send; default: the server's only model (llama-server ignores it)
     [int]$ServerPrompt = 20000,
     [string]$Label = '',
 
@@ -93,33 +101,74 @@ function Get-CpuBusyPct {
     [int](($s | Measure-Object -Average).Average)
 }
 
-function Get-VramUsedMiB {
-    $v = & nvidia-smi.exe --query-gpu=memory.used --format=csv,noheader,nounits 2>$null | Select-Object -First 1
-    if ($v) { [int]$v } else { 0 }
+# 0 when nvidia-smi does not answer (no NVIDIA driver, or NVML not reachable from this session).
+function Get-NvidiaSmiMiB([string]$Field) {
+    $v = try { & nvidia-smi.exe "--query-gpu=$Field" --format=csv,noheader,nounits 2>$null | Select-Object -First 1 } catch { $null }
+    if ("$v" -match '^\s*\d+\s*$') { [int]$v } else { 0 }
 }
-$vramTotal = [int](& nvidia-smi.exe --query-gpu=memory.total --format=csv,noheader,nounits | Select-Object -First 1)
+function Get-VramUsedMiB { Get-NvidiaSmiMiB 'memory.used' }
+$vramTotal = Get-NvidiaSmiMiB 'memory.total'
 
 # =====================================================================================
 # server mode
 # =====================================================================================
 if ($Mode -eq 'server') {
-    $props = Invoke-RestMethod -Uri "$Server/props" -TimeoutSec 10
-    $nCtx = [int]$props.default_generation_settings.n_ctx
+    $headers = @{}
+    if ($ApiKey) { $headers.Authorization = "Bearer $ApiKey" }
+
+    function Invoke-Json([string]$Path, $Body, [int]$TimeoutSec = 3600) {
+        $bytes = [Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Depth 20 -Compress))
+        Invoke-RestMethod -Uri "$Server$Path" -Method Post -Headers $headers -ContentType 'application/json; charset=utf-8' -Body $bytes -TimeoutSec $TimeoutSec
+    }
+
+    function Invoke-Chat($Messages, [int]$MaxTokens) {
+        $body = @{ messages = $Messages; max_tokens = $MaxTokens; temperature = 0.7 }
+        if ($Model) { $body.model = $Model }
+        Invoke-Json "$ApiPath/chat/completions" $body
+    }
+
+    # llama-server gives its context size in /props; other servers list it with the model.
+    $nCtx = 0
+    try { $nCtx = [int](Invoke-RestMethod -Uri "$Server/props" -Headers $headers -TimeoutSec 10).default_generation_settings.n_ctx } catch { }
+    if (-not $nCtx) {
+        $models = @((Invoke-RestMethod -Uri "$Server$ApiPath/models" -Headers $headers -TimeoutSec 10).data)
+        if (-not $Model) {
+            if ($models.Count -ne 1) { throw "$Server lists $($models.Count) models. Pick one with -Model '<id>':`n  $($models.id -join "`n  ")" }
+            $Model = $models[0].id
+        }
+        $nCtx = [int]($models | Where-Object id -eq $Model | Select-Object -First 1).context_length
+        if (-not $nCtx) { throw "$Server does not give the context size of model '$Model'." }
+    }
     if ($ServerPrompt + $StepPrompt + 2 * $StepGen + 512 -gt $nCtx) {
         throw "-ServerPrompt $ServerPrompt + -StepPrompt $StepPrompt does not fit the server's context ($nCtx)."
     }
 
-    function Invoke-Json([string]$Path, $Body, [int]$TimeoutSec = 3600) {
-        $bytes = [Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Depth 20 -Compress))
-        Invoke-RestMethod -Uri "$Server$Path" -Method Post -ContentType 'application/json; charset=utf-8' -Body $bytes -TimeoutSec $TimeoutSec
-    }
+    # VRAM is read on this computer, so it is only recorded when the server runs here.
+    $serverIsLocal = $false
+    try {
+        $mine = @([Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName()) | ForEach-Object { $_.ToString() })
+        $serverIsLocal = [bool](@([Net.Dns]::GetHostAddresses(([uri]$Server).Host)) | Where-Object { [Net.IPAddress]::IsLoopback($_) -or $mine -contains $_.ToString() })
+    } catch { }
+    if (-not $serverIsLocal) { $vramTotal = 0 }
 
     $repo = Join-Path (Split-Path -Parent $PSScriptRoot) 'llama.cpp'
     $repo = Split-Path -Parent $PSScriptRoot
     $pool = (Get-ChildItem -Path (Join-Path $repo 'llama.cpp\tools\server'), (Join-Path $repo 'llama.cpp\common') -Filter *.cpp -File |
              Sort-Object FullName | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
     $sample = $pool.Substring(0, [Math]::Min(40000, $pool.Length))
-    $charsPerToken = $sample.Length / (Invoke-Json '/tokenize' @{ content = $sample }).tokens.Count
+    $tokens = 0
+    try { $tokens = @((Invoke-Json '/tokenize' @{ content = $sample }).tokens).Count } catch { }
+    if ($tokens) {
+        $charsPerToken = $sample.Length / $tokens
+    } else {
+        # No /tokenize: the difference between the prompt sizes of a short and a long request leaves out the chat template.
+        Write-Host 'No /tokenize on this server: sizing the prompts from two short calibration requests...'
+        $sample = $pool.Substring(0, [Math]::Min(12000, $pool.Length))
+        $short = [int](Invoke-Chat @(@{ role = 'user'; content = 'Count the lines.' }) 1).usage.prompt_tokens
+        $long = [int](Invoke-Chat @(@{ role = 'user'; content = "Count the lines.`n`n$sample" }) 1).usage.prompt_tokens
+        if ($long -le $short) { throw "$Server reported no usable prompt sizes ($short and $long tokens)." }
+        $charsPerToken = $sample.Length / ($long - $short)
+    }
     $need = [int](($ServerPrompt + $StepPrompt) * $charsPerToken * 1.05)
     if ($need -gt $pool.Length) { throw "Not enough source text for -ServerPrompt $ServerPrompt." }
     # A random start, so the first request can't reuse anything already cached.
@@ -130,12 +179,13 @@ if ($Mode -eq 'server') {
     $msgs = @(@{ role = 'user'; content = "Summarize what this code does.`n`n$text1" })
     Write-Host "Request 1: cold prompt of ~$ServerPrompt tokens (server context $nCtx)..."
     $vramBefore = Get-VramUsedMiB
-    $r1 = Invoke-Json '/v1/chat/completions' @{ messages = $msgs; max_tokens = $StepGen; temperature = 0.7 }
+    $r1 = Invoke-Chat $msgs $StepGen
+    if (-not $r1.timings) { throw "$Server returned no 'timings' with its answer, so this mode cannot measure it." }
     $msgs += @{ role = 'assistant'; content = [string]$r1.choices[0].message.content }
     $msgs += @{ role = 'user'; content = "Now this part.`n`n$text2" }
     Write-Host "Request 2: follow-up adding ~$StepPrompt tokens..."
-    $r2 = Invoke-Json '/v1/chat/completions' @{ messages = $msgs; max_tokens = $StepGen; temperature = 0.7 }
-    $vramAfter = Get-VramUsedMiB
+    $r2 = Invoke-Chat $msgs $StepGen
+    $vramAfter = if ($serverIsLocal) { Get-VramUsedMiB } else { 0 }
 
     $rows = foreach ($p in @(@{ n = 'cold'; r = $r1 }, @{ n = 'follow-up'; r = $r2 })) {
         $t = $p.r.timings
@@ -151,7 +201,7 @@ if ($Mode -eq 'server') {
     if ($rows[1].cached_tokens -lt $rows[0].cached_tokens + $rows[0].prompt_tokens * 0.9) {
         Write-Warning 'The follow-up re-read most of the prompt: the server did not reuse its cache.'
     }
-    if ($vramAfter -ge $vramTotal - 300) {
+    if ($vramTotal -and $vramAfter -ge $vramTotal - 300) {
         Write-Warning "VRAM is nearly full ($vramAfter of $vramTotal MiB). Check Sysmem Fallback (see .\nvidia\bench.ps1 -?)."
     }
     $csv = Join-Path $OutDir 'server.csv'
@@ -172,6 +222,7 @@ $exe = Find-LlamaExe 'llama-bench'
 if (-not $DryRun -and (Get-Process llama-server, llama-bench -ErrorAction SilentlyContinue)) {
     throw 'llama-server or llama-bench is running and holds GPU memory. Stop it first.'
 }
+if (-not $DryRun -and -not $vramTotal) { throw 'nvidia-smi did not answer, and the sweep needs it to measure VRAM.' }
 
 $csv = Join-Path $OutDir "sweep-$stamp.csv"
 $logDir = Join-Path $OutDir "sweep-$stamp-logs"
