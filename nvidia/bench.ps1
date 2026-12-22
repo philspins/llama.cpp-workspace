@@ -24,6 +24,9 @@
        generation speed at that depth).
     With -Parallel 1 this replaces the conversation cached in the server, so the next Claude Code
     request re-reads its whole prompt once.
+    -Task edit asks the model to repeat the code with comments added instead of summarizing it. That
+    output copies text from the prompt, as Claude Code's Edit and Write tool calls do, so it shows
+    what speculative decoding (draft models, prompt lookup) gains there.
     It also measures other servers with an OpenAI API that return llama-server's "timings" in each
     response, such as Magnitude: give -ApiPath, -ApiKey and, if it serves several models, -Model.
     Without /props and /tokenize, it takes the context size from the model list and sizes the prompts
@@ -43,6 +46,7 @@
   .\nvidia\bench.ps1 -DryRun                            # print the llama-bench commands only
   .\nvidia\bench.ps1 -Stages ncmoe -BaseUBatch 2048 -BaseThreads 24   # re-check -CpuMoeLayers at the best batch size
   .\nvidia\bench.ps1 -Mode server -Label 'ncmoe22 ctx128k'
+  .\nvidia\bench.ps1 -Mode server -Task edit -StepGen 600 -Label 'dflash2'
   .\nvidia\bench.ps1 -Mode server -Server http://192.168.0.24:10100 -ApiPath /inference/v1 -ApiKey $key -Label 'magnitude run1'
 #>
 param(
@@ -81,6 +85,7 @@ param(
     [string]$ApiKey = '',
     [string]$Model = '',        # model name to send; default: the server's only model (llama-server ignores it)
     [int]$ServerPrompt = 20000,
+    [ValidateSet('summarize', 'edit')][string]$Task = 'summarize',
     [string]$Label = '',
 
     [string]$OutDir = (Join-Path $PSScriptRoot 'bench-results')
@@ -176,13 +181,15 @@ if ($Mode -eq 'server') {
     $text1 = $pool.Substring($start, [int]($ServerPrompt * $charsPerToken))
     $text2 = $pool.Substring($start + $text1.Length, [int]($StepPrompt * $charsPerToken))
 
-    $msgs = @(@{ role = 'user'; content = "Summarize what this code does.`n`n$text1" })
+    $ask = @{ summarize = @('Summarize what this code does.', 'Now this part.')
+              edit = @('Repeat this code exactly, with a one-line comment added above each function. Reply with the code only.', 'Same for this part.') }[$Task]
+    $msgs = @(@{ role = 'user'; content = "$($ask[0])`n`n$text1" })
     Write-Host "Request 1: cold prompt of ~$ServerPrompt tokens (server context $nCtx)..."
     $vramBefore = Get-VramUsedMiB
     $r1 = Invoke-Chat $msgs $StepGen
     if (-not $r1.timings) { throw "$Server returned no 'timings' with its answer, so this mode cannot measure it." }
     $msgs += @{ role = 'assistant'; content = [string]$r1.choices[0].message.content }
-    $msgs += @{ role = 'user'; content = "Now this part.`n`n$text2" }
+    $msgs += @{ role = 'user'; content = "$($ask[1])`n`n$text2" }
     Write-Host "Request 2: follow-up adding ~$StepPrompt tokens..."
     $r2 = Invoke-Chat $msgs $StepGen
     $vramAfter = if ($serverIsLocal) { Get-VramUsedMiB } else { 0 }
@@ -190,7 +197,7 @@ if ($Mode -eq 'server') {
     $rows = foreach ($p in @(@{ n = 'cold'; r = $r1 }, @{ n = 'follow-up'; r = $r2 })) {
         $t = $p.r.timings
         [pscustomobject]@{
-            time = $stamp; label = $Label; request = $p.n; n_ctx = $nCtx
+            time = $stamp; label = $(if ($Task -eq 'summarize') { $Label } else { "$Label [$Task]".Trim() }); request = $p.n; n_ctx = $nCtx
             cached_tokens = $t.cache_n; prompt_tokens = $t.prompt_n
             prompt_s = [Math]::Round($t.prompt_ms / 1000, 1); prompt_tps = [Math]::Round($t.prompt_per_second, 1)
             gen_tokens = $t.predicted_n; gen_tps = [Math]::Round($t.predicted_per_second, 2)

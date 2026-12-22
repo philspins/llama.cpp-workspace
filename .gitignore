@@ -162,3 +162,6 @@ AGENTS.local.md
 
 # Benchmark tool clones, venvs and raw outputs
 /evals/work/
+
+# Workspace builds (nvidia\build-loyal.ps1)
+/build/

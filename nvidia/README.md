@@ -29,6 +29,10 @@ To update llama.cpp, run `install-llama.ps1` again. `nvidia\bin\VERSION.txt` sho
 | `launch-qwen.ps1` | serves Qwen4-35B-A3B-Unbound with the MoE experts split between VRAM and RAM. `-Engram q8` uses the Q8_0 embedding table (download tag `engram-q8`, 20.3 GiB) instead of the IQ4_NL one in part 2. `-Vision q8` loads the vision projector for image input (download tag `mmproj-q8`; on the CPU unless `-VisionOnGpu`) |
 | `bench.ps1` | tunes `launch-qwen.ps1`: `-Mode sweep` (server stopped) runs llama-bench over `-CpuMoeLayers`, `-UBatch`, `-Threads` and `-CacheType` and prints the fastest settings that fit `-ServerCtx`; `-Mode server` times real chat requests against the running server. Results in `bench-results\` |
 | `find-max-ctx.ps1` | finds the largest `-Ctx` that fits with given settings (default: the sweep's fastest) by starting the real server on port 8090 at candidate sizes and filling each context. Server stopped first |
+| `launch-flint.ps1` | serves Flint v1.1 (coding MoE) the way kingjones777's uncensored build does: Unsloth UD-Q4_K_XL, AtomicChat's adapter at 1.0, DFlash2 draft model plus prompt lookup. Download tags `flint`, `flint-lora`, `flint-draft` |
+| `launch-loyal.ps1` | serves Loyal 6GB (ternary Qwen3.8-27B) fully on the GPU. Needs the patched server from `build-loyal.ps1`. Download tag `loyal` |
+| `build-loyal.ps1` | builds the llama.cpp commit and patch that Loyal 6GB pins, into `build\loyal\bin` at the workspace root. Needs VS 2022 C++ tools and the CUDA Toolkit |
+| `tune-models.ps1` | tunes `launch-flint.ps1` and `launch-loyal.ps1` on the real server (speed, VRAM, context sizes), then runs reasoning benchmarks (`evals\reason-eval.py`) on the tuned settings and on Qwen4 for comparison. Results in `tune-results\` |
 | `update-hosts.ps1` | writes a `llama.local <ip>` hosts entry from the active network adapter's IP. Run by the scheduled task below |
 | `setup-task.ps1` | registers (or with `-Remove`, deletes) the "Update llama hosts" scheduled task. Run once from an admin PowerShell |
 
@@ -80,6 +84,28 @@ VRAM fails instead of silently spilling into system RAM.
 
 To re-tune (another GPU, driver or model): `.\nvidia\bench.ps1` for speed, then
 `.\nvidia\find-max-ctx.ps1 -CpuMoeLayers N` for the context size, with the server stopped.
+
+## Flint v1.1 and Loyal 6GB
+
+Two candidates to compare with Qwen4. Get them ready, then let `tune-models.ps1` tune and test both:
+
+```powershell
+.\nvidia\download-models.ps1 -Only flint,flint-lora,flint-draft,loyal   # ~24 GiB
+.\nvidia\build-loyal.ps1                  # once; needs the CUDA Toolkit (see the script's help)
+.\nvidia\tune-models.ps1 -WaitForGpu      # starts when no llama-server runs; about a day in all
+```
+
+- **Flint** (`launch-flint.ps1`) keeps most experts in system RAM like Qwen4. Its defaults follow
+  kingjones777's recipe (64K context, `-CpuMoeLayers 38` as a first guess). Its KV cache is small
+  (~15 KB per token with q8_0), so long contexts cost little VRAM, but generation slows as the
+  context fills.
+- **Loyal** (`launch-loyal.ps1`) fits on the GPU whole. It needs its own build: stock releases have
+  no CUDA kernels for its ternary weights. The presence penalty defaults to 0, not the card's 1.5,
+  which changes code that has to be repeated exactly.
+- `tune-models.ps1` tunes each model at the context you plan to serve (`-FlintCtx`, `-LoyalCtx`),
+  measures every size in `-CtxSizes` deep into the context, then runs `evals\reason-eval.py` (AIME
+  2026, MATH-500 and MMLU-Pro subsets) on Flint, Loyal and Qwen4. `tune-results\report.md` has the
+  launcher arguments to use and the accuracy, reasoning length and loop counts side by side.
 
 ## Notes
 
