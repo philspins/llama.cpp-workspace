@@ -2,7 +2,7 @@
 .SYNOPSIS
   Serve Qwen4-35B-A3B-Unbound (RCO-IQ3_S, 26.2 GiB in 2 parts) on a 12 GB NVIDIA GPU (CUDA).
   Install llama.cpp first:  .\nvidia\install-llama.ps1
-  Download the model:       .\nvidia\download-models.ps1 -Only moe
+  Download the model:       .\scripts\download-models.ps1 -Only moe
 
   Memory plan (sizes from the GGUF tensor index):
     per_layer_token_embd  10.73 GiB -> CPU, rows read from disk on demand (-ot ... + --lazy-mode on)
@@ -22,7 +22,7 @@
 
   Engram table precision (-Engram): part 2 of the download holds the per-layer embedding ("engram")
   table at IQ4_NL. -Engram q8 (the default) swaps in the publisher's standalone Q8_0 table (20.3 GiB,
-  download with .\nvidia\download-models.ps1 -Only engram-q8) via --ple; llama.cpp then skips part 2,
+  download with .\scripts\download-models.ps1 -Only engram-q8) via --ple; llama.cpp then skips part 2,
   so it can stay in the same folder. The table is CPU-side and read lazily from disk either way, so
   Q8_0 needs no extra VRAM; it trades disk space (and some file cache) for less quantization error.
 
@@ -64,7 +64,7 @@ param(
     # Embedding (engram) table: q8 = standalone Q8_0 table (default), iq4nl = the one in part 2.
     [ValidateSet('iq4nl', 'q8')][string]$Engram = 'q8',
     # Image input: vision projector (mmproj) to load. none = text only (image requests fail with HTTP 500).
-    # Download with .\nvidia\download-models.ps1 -Only mmproj-q8 (586 MiB) or mmproj-bf16 (861 MiB).
+    # Download with .\scripts\download-models.ps1 -Only mmproj-q8 (586 MiB) or mmproj-bf16 (861 MiB).
     [ValidateSet('none', 'q8', 'bf16')][string]$Vision = 'q8',
     # Put the projector on the GPU (faster image encoding, but ~0.6-0.9 GiB more VRAM plus its compute
     # buffer). By default it runs on the CPU so it can't push the model or a large -Ctx out of VRAM.
@@ -89,6 +89,9 @@ param(
     # experts go to system RAM unless -CpuMoeLayers is given: llama-server counts the -ot below as a choice
     # of expert placement and then picks nothing. It does not run with -Spec dflash2.
     [switch]$MoeCacheFit,
+    # Print the llama-server arguments (one per line) instead of starting it. nvidia\serve-models.ps1
+    # uses this to build its model presets.
+    [switch]$PrintArgs,
     # Any other llama-server arguments.
     [string[]]$Extra = @()
 )
@@ -98,19 +101,19 @@ param(
 $model = if ($ModelPath) { $ModelPath } else { Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00001-of-00002.gguf' }
 $part2 = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00002-of-00002.gguf'
 $engramQ8 = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-engram-Q8_0.gguf_file'
-if (-not (Test-Path -LiteralPath $model)) { throw "Missing $model - run .\nvidia\download-models.ps1 -Only moe" }
+if (-not (Test-Path -LiteralPath $model)) { throw "Missing $model - run .\scripts\download-models.ps1 -Only moe" }
 if ($Engram -eq 'q8') {
     if (-not (Test-Path -LiteralPath $engramQ8) -or (Get-Item -LiteralPath $engramQ8).Length -ne 21760487616) {
-        throw "Missing or incomplete $engramQ8 - run .\nvidia\download-models.ps1 -Only engram-q8"
+        throw "Missing or incomplete $engramQ8 - run .\scripts\download-models.ps1 -Only engram-q8"
     }
 } elseif (-not (Test-Path -LiteralPath $part2)) {
-    throw "Missing $part2 - run .\nvidia\download-models.ps1 -Only moe"
+    throw "Missing $part2 - run .\scripts\download-models.ps1 -Only moe"
 }
 if ($Vision -ne 'none') {
     $mmproj = Join-Path $ModelsDir @{ q8 = 'mmproj-Q8_0.gguf'; bf16 = 'mmproj-BF16.gguf' }[$Vision]
     $mmprojSize = @{ q8 = 614194752; bf16 = 902822592 }[$Vision]
     if (-not (Test-Path -LiteralPath $mmproj) -or (Get-Item -LiteralPath $mmproj).Length -ne $mmprojSize) {
-        throw "Missing or incomplete $mmproj - run .\nvidia\download-models.ps1 -Only mmproj-$Vision"
+        throw "Missing or incomplete $mmproj - run .\scripts\download-models.ps1 -Only mmproj-$Vision"
     }
 }
 if ($Spec -eq 'dflash2' -and (-not $DraftModel -or -not (Test-Path -LiteralPath $DraftModel))) {
@@ -122,7 +125,7 @@ $exe = Find-LlamaExe 'llama-server'
 $given = @($PSBoundParameters.Keys)
 function Test-Given([string]$Name) { -not $MoeCacheFit -or $given -contains $Name }
 
-Show-Gpu
+if (-not $PrintArgs) { Show-Gpu }
 
 $serverArgs = @(
     '-m', $model,
@@ -136,6 +139,7 @@ $serverArgs = @(
     '--chat-template-file', (Join-Path (Split-Path -Parent $PSScriptRoot) 'claude-local\qwen4-chat-template.jinja'),
     '--ctx-size', $Ctx,
     '--temp', '0.7', '--top-p', '0.95', '--top-k', '20', '--repeat-penalty', '1.0',
+    '--alias', 'qwen4',
     '--host', $ListenHost, '--port', $Port
 )
 if (Test-Given 'LoadMode') { $serverArgs += '--load-mode', $LoadMode }
@@ -162,6 +166,7 @@ if ($Threads -gt 0 -and (Test-Given 'Threads')) { $serverArgs += '-t', $Threads 
 if ($UBatch -gt 0 -and (Test-Given 'UBatch')) { $serverArgs += '-ub', $UBatch, '-b', [Math]::Max(2048, $UBatch) }
 $serverArgs += $Extra
 
+if ($PrintArgs) { $serverArgs | ForEach-Object { "$_" }; return }
 Write-Host "Command: $exe $($serverArgs -join ' ')"
 & $exe @serverArgs
 if ($LASTEXITCODE -ne 0) { throw "llama-server exited with code $LASTEXITCODE" }

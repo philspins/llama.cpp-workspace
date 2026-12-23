@@ -127,7 +127,8 @@ The workspace is upstream llama.cpp plus these files:
 | `intel/launch-qwen.ps1` | server for Qwen4-35B-A3B-Unbound on the GPU (port 8080) |
 | `intel/common.ps1` | finds VS / oneAPI / OpenVINO and loads their environments into PowerShell |
 | `intel/build.ps1` | builds a backend: `-Backend sycl\|openvino\|vulkan\|cpu` |
-| `intel/download-models.ps1` | downloads the GGUF models to `C:\models` |
+| `scripts/download-models.ps1` | downloads the GGUF models to `C:\models` (shared with `nvidia/`; model list in `scripts/models.ps1`) |
+| `scripts/watch-downloads.ps1` | live progress of any download into `C:\models` |
 | `intel/run.ps1` | runs server / cli / bench on a chosen backend and device |
 | `intel/WORKLOG.md` | how this was set up, with problems and fixes |
 | `nvidia/` | scripts for an NVIDIA GPU (CUDA); see `nvidia/README.md` |
@@ -187,20 +188,20 @@ Check that the GPU is visible to SYCL:
 ## 6. Download models
 
 ```powershell
-.\intel\download-models.ps1          # both; resumable. -Only big | small
+.\scripts\download-models.ps1 -Only dense,small   # resumable; no arguments lists every tag
 ```
 
 | Model | File | Size | Source |
 |---|---|---|---|
-| Qwen3.8-27B | `Qwen3.8-27B-UD-IQ4_XS.gguf` | 13.4 GiB | `unsloth/Qwen3.8-27B-GGUF` |
-| Qwen3.5-2B | `Qwen3.5-2B-Q4_0.gguf` | 1.1 GiB | `unsloth/Qwen3.5-2B-GGUF` |
-| Qwen4-35B-A3B-Unbound (optional, `-Only uncensored`) | `Qwen4-35B-A3B-Unbound-RCO-IQ3_S-0000{1,2}-of-00002.gguf` | 26.2 GiB (2 parts) | `nokeepai/Qwen4-35B-A3B-Unbound-GGUF` |
+| Qwen3.8-27B (`-Only dense`, older name `big`) | `Qwen3.8-27B-UD-IQ4_XS.gguf` | 13.4 GiB | `unsloth/Qwen3.8-27B-GGUF` |
+| Qwen3.5-2B (`-Only small`) | `Qwen3.5-2B-Q4_0.gguf` | 1.1 GiB | `unsloth/Qwen3.5-2B-GGUF` |
+| Qwen4-35B-A3B-Unbound (optional, `-Only moe`, older name `uncensored`) | `Qwen4-35B-A3B-Unbound-RCO-IQ3_S-0000{1,2}-of-00002.gguf` | 26.2 GiB (2 parts) | `nokeepai/Qwen4-35B-A3B-Unbound-GGUF` |
 | Q8_0 engram table for it (optional, `-Only engram-q8`) | `Qwen4-35B-A3B-Unbound-engram-Q8_0.gguf_file` | 20.3 GiB | same repo, `engram/` |
 
-The default (`.\intel\download-models.ps1` with no arguments) fetches only the first two; `-Only all`
-fetches everything. Add `-Verify` to check SHA-256 where the publisher lists one. To watch progress,
-run `.\intel\watch-download.ps1` in a second window. The model list with sizes and checksums is in
-`intel\models.ps1`.
+Files that are already complete are skipped, and each file this run downloads is checked against
+the publisher's SHA-256 (`-Verify` checks the complete ones too). The same script and model list
+(`scripts\models.ps1`) serve the NVIDIA setup. To watch progress, run `.\scripts\watch-downloads.ps1`
+in a second window: it shows every file growing in `C:\models`, including downloads by other tools.
 
 Part 2 of the Qwen4 model is only the per-layer embedding ("engram") table, at IQ4_NL. `.\intel\launch-qwen.ps1 -Engram q8`
 swaps in the higher-precision Q8_0 table with `--ple`. llama.cpp then skips part 2, so both can stay

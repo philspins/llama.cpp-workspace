@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Serve Qwen4-35B-A3B-Unbound (RCO-IQ3_S, 26.2 GiB in 2 parts) on the Arc 140T GPU via SYCL.
-  Download it first:  .\intel\download-models.ps1 -Only uncensored
+  Download it first:  .\scripts\download-models.ps1 -Only uncensored
 
   Memory plan (measured from the GGUF tensor index):
     per_layer_token_embd  10.73 GiB -> stays on CPU, rows read from disk on demand (-ot ... + --lazy-mode on)
@@ -20,7 +20,7 @@
 
   Engram table precision (-Engram): part 2 of the download holds the per-layer embedding ("engram")
   table at IQ4_NL. -Engram q8 swaps in the publisher's standalone Q8_0 table (20.3 GiB, download with
-  .\intel\download-models.ps1 -Only engram-q8) via --ple; llama.cpp then skips part 2, so it can stay
+  .\scripts\download-models.ps1 -Only engram-q8) via --ple; llama.cpp then skips part 2, so it can stay
   in the same folder. The table is CPU-side and read lazily from disk either way, so Q8_0 needs no
   extra GPU memory; it trades disk space (and some file cache) for less quantization error.
 
@@ -59,13 +59,13 @@ param(
 $model = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00001-of-00002.gguf'
 $part2 = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00002-of-00002.gguf'
 $engramQ8 = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-engram-Q8_0.gguf_file'
-if (-not (Test-Path -LiteralPath $model)) { throw "Missing $model - run .\intel\download-models.ps1 -Only uncensored" }
+if (-not (Test-Path -LiteralPath $model)) { throw "Missing $model - run .\scripts\download-models.ps1 -Only uncensored" }
 if ($Engram -eq 'q8') {
     if (-not (Test-Path -LiteralPath $engramQ8) -or (Get-Item -LiteralPath $engramQ8).Length -ne 21760487616) {
-        throw "Missing or incomplete $engramQ8 - run .\intel\download-models.ps1 -Only engram-q8"
+        throw "Missing or incomplete $engramQ8 - run .\scripts\download-models.ps1 -Only engram-q8"
     }
 } elseif (-not (Test-Path -LiteralPath $part2)) {
-    throw "Missing $part2 - run .\intel\download-models.ps1 -Only uncensored"
+    throw "Missing $part2 - run .\scripts\download-models.ps1 -Only uncensored"
 }
 $exe = Join-Path (Get-BuildDir 'sycl') 'bin\llama-server.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "$exe not found (run .\intel\build.ps1 -Backend sycl)" }
@@ -85,6 +85,7 @@ $serverArgs = @(
     '--ctx-size', $Ctx,
     '-ctk', $CacheType, '-ctv', $CacheType,   # q8_0 (default): quantized KV cache (uses flash attention, -fa auto)
     '--temp', '0.7', '--top-p', '0.95', '--top-k', '20', '--repeat-penalty', '1.0',
+    '--alias', 'qwen4',
     '--host', $ListenHost, '--port', $Port
 )
 if ($Engram -eq 'q8') { $serverArgs += '--ple', $engramQ8 }   # replaces the IQ4_NL table in part 2

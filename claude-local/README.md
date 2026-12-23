@@ -71,6 +71,37 @@ accepts IP addresses as they are, but a host name such as `dark-quasar.local` on
 under `network.allowedHosts` in `%USERPROFILE%\.magnitude\config.json` on that computer (HTTP 421
 otherwise), so either add it there or use the IP address: `magnitude 192.168.0.24 -ApiKey <key>`.
 
+**Model names and context size.** `local` and `remote` ask the running llama-server for its model
+name (its `--alias`, which the launchers in `nvidia\` set: `qwen4`, `muse`, `flint`, `loyal`) and its
+context size. Claude Code then shows that name and compacts the conversation before the context
+fills up. Without that it assumes a 1M-token window and only compacts after the server rejects a
+request. Start the server first, and run `local` again whenever you start a different model;
+`status` warns when the settings and the server disagree.
+
+**Switching models from Claude Code's model menu.** Run several models behind one server, then map
+the menu's rows to them:
+
+```powershell
+.\nvidia\serve-models.ps1                    # router: qwen4 (loaded), muse, flint, small
+.\claude-local\use-model.ps1 local -Repo $repo
+#   Opus -> qwen4, Sonnet -> muse, Fable -> flint, Haiku -> small (change with -Opus/-Sonnet/-Fable/-Haiku)
+```
+
+Pick a row with `/model` (or the model menu in VS Code) and the server unloads the current model
+and loads that one on the next request. Each model keeps its launcher's settings (or the tuned ones
+from `nvidia\tune-models.ps1`). Things to know:
+
+- A switch takes a model load (up to a minute or two for Qwen4 and Flint) plus reading the whole
+  conversation again. Switch between tasks.
+- Claude Code also sends background requests (titles, summaries) to the Haiku row. `small`
+  (Qwen3.5-2B on the CPU, no VRAM) stays loaded next to the big model, so those don't swap models.
+- Subagents such as Explore run on the Opus row's model, so they load it if you are on another row.
+  Put the model you use most on Opus.
+- Claude Code has one context size for all rows; `use-model.ps1` sets the smallest of the mapped
+  models (Muse and Flint: 64K), so Qwen4 sessions compact earlier than they have to.
+- Loyal joins the router once `nvidia\build-loyal.ps1` has built the patched llama-server (check it
+  with `nvidia\check-patched.ps1`). It gets the menu's extra row (`-Custom`, default `loyal`).
+
 Switching affects **new** sessions only: start a new Claude conversation in VS Code (or reload the
 window). From a terminal you can also do a one-off local session without switching anything:
 `claude --settings <this-repo>\claude-local\.claude\settings.json`.
@@ -83,7 +114,7 @@ window). From a terminal you can also do a one-off local session without switchi
 |---|---|---|
 | `ANTHROPIC_BASE_URL` | `http://127.0.0.1:8080` | llama-server's Anthropic-compatible `/v1/messages` endpoint |
 | `ANTHROPIC_AUTH_TOKEN` | `local` | any value; llama-server doesn't check it (no `--api-key`) |
-| `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `local` | main and background models both go to the local server (the name is ignored) |
+| `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `local` | main and background models both go to the local server (a single-model llama-server ignores the name). `use-model.ps1` writes the server's own model names instead, plus the other `ANTHROPIC_DEFAULT_*_MODEL` rows, their menu labels (`_NAME`, `_DESCRIPTION`) and `CLAUDE_CODE_MAX_CONTEXT_TOKENS` |
 | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | `1` | no telemetry or other nonessential calls |
 | `ENABLE_TOOL_SEARCH` | `false` | keeps the tool list identical between requests (see below) |
 | `disableClaudeAiConnectors` (top-level setting) | `true` | claude.ai connectors would join the tool list mid-session (see below) |

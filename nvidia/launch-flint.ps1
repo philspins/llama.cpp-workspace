@@ -3,7 +3,7 @@
   Serve Flint v1.1 (39.8B MoE coding model, ~2.5B active per token) on a 12 GB NVIDIA GPU (CUDA),
   set up like kingjones777's "Flint 1.1 Uncensored" build, in formats the CUDA backend runs.
   Install llama.cpp first:  .\nvidia\install-llama.ps1
-  Download the files:       .\nvidia\download-models.ps1 -Only flint,flint-lora,flint-draft
+  Download the files:       .\scripts\download-models.ps1 -Only flint,flint-lora,flint-draft
 
   The kingjones777 recipe (Flint-1.1-Uncensored-40B-A2.5B-ROCmFP4-GGUF, measured on Strix Halo):
     - Flint v1.1 with AtomicChat's refusal-removal adapter at strength 1.0
@@ -50,6 +50,20 @@ param(
     # Prompt-processing micro-batch (-ub). 0 = llama.cpp default (512).
     [int]$UBatch = 2048,
     [ValidateSet('q8_0', 'f16')][string]$CacheType = 'q8_0',
+    # V cache type, when it is to differ from -CacheType. q4_0 frees VRAM at long context (about half
+    # of the V cache) for a small loss of quality.
+    [ValidateSet('', 'q8_0', 'q5_1', 'q5_0', 'q4_1', 'q4_0', 'f16')][string]$CacheTypeV = '',
+    # Regex of tensors to keep in VRAM even when -CpuMoeLayers puts their layer in RAM, for example
+    # 'blk\.38\.ffn_up_exps' (144 MiB) to use VRAM that is too little for a full layer (about 464 MiB).
+    [string]$GpuTensors = '',
+    # CPU placement. The i9-14900KF has its 8 P-cores (2 threads each) at logical CPUs 0-15 and the
+    # E-cores at 16-31: -Threads 8 -CpuMask 0x5555 -CpuStrict runs one thread on each P-core.
+    # -CpuMaskBatch and -ThreadsBatch do the same for prompt processing. -Prio: 0 normal, 2 high.
+    [string]$CpuMask = '',
+    [string]$CpuMaskBatch = '',
+    [switch]$CpuStrict,
+    [int]$ThreadsBatch = 0,
+    [ValidateRange(-1, 3)][int]$Prio = 0,
     [string]$ListenHost = '0.0.0.0',
     # Strength of AtomicChat's refusal-removal adapter. 1.0 = as AtomicChat and kingjones777 use it, 0 = off.
     [double]$LoraScale = 1.0,
@@ -69,6 +83,9 @@ param(
     # the model must answer.
     [int]$ReasoningBudget = -1,
     [string]$ReasoningBudgetMessage = 'I have thought enough. I will now answer directly.',
+    # Print the llama-server arguments (one per line) instead of starting it. nvidia\serve-models.ps1
+    # uses this to build its model presets.
+    [switch]$PrintArgs,
     # Any other llama-server arguments.
     [string[]]$Extra = @()
 )
@@ -77,12 +94,12 @@ param(
 
 $file = @{ q4 = 'flint-v1.1-UD-Q4_K_XL.gguf'; q3 = 'flint-v1.1-UD-Q3_K_XL.gguf' }[$Quant]
 $model = if ($ModelPath) { $ModelPath } else { Join-Path $ModelsDir $file }
-if (-not (Test-Path -LiteralPath $model)) { throw "Missing $model - run .\nvidia\download-models.ps1 -Only $(@{ q4 = 'flint'; q3 = 'flint-q3' }[$Quant])" }
+if (-not (Test-Path -LiteralPath $model)) { throw "Missing $model - run .\scripts\download-models.ps1 -Only $(@{ q4 = 'flint'; q3 = 'flint-q3' }[$Quant])" }
 $lora = if ($LoraPath) { $LoraPath } else { Join-Path $ModelsDir 'Flint-v1.1-Uncensored-experimental-thinking-LoRA.gguf' }
-if ($LoraScale -ne 0 -and -not (Test-Path -LiteralPath $lora)) { throw "Missing $lora - run .\nvidia\download-models.ps1 -Only flint-lora (or use -LoraScale 0)" }
+if ($LoraScale -ne 0 -and -not (Test-Path -LiteralPath $lora)) { throw "Missing $lora - run .\scripts\download-models.ps1 -Only flint-lora (or use -LoraScale 0)" }
 $useDraft = $Spec -like 'dflash2*'
 $draft = if ($DraftModel) { $DraftModel } else { Join-Path $ModelsDir 'Flint-DFlash2-Q8_0.gguf' }
-if ($useDraft -and -not (Test-Path -LiteralPath $draft)) { throw "Missing $draft - run .\nvidia\download-models.ps1 -Only flint-draft" }
+if ($useDraft -and -not (Test-Path -LiteralPath $draft)) { throw "Missing $draft - run .\scripts\download-models.ps1 -Only flint-draft" }
 if ($useDraft -and $MoeCacheFit) { throw '-MoeCacheFit does not run with -Spec dflash2. Use -Spec ngram, or give -CpuMoeLayers instead.' }
 $exe = Find-LlamaExe 'llama-server'
 
@@ -90,14 +107,14 @@ $exe = Find-LlamaExe 'llama-server'
 $given = @($PSBoundParameters.Keys)
 function Test-Given([string]$Name) { -not $MoeCacheFit -or $given -contains $Name }
 
-Show-Gpu
+if (-not $PrintArgs) { Show-Gpu }
 
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $serverArgs = @(
     '-m', $model,
     '-ngl', '99',
     '-fa', 'on',
-    '-ctk', $CacheType, '-ctv', $CacheType,
+    '-ctk', $CacheType, '-ctv', $(if ($CacheTypeV) { $CacheTypeV } else { $CacheType }),
     '--jinja',
     '--ctx-size', $Ctx,
     '--temp', '1.0', '--top-p', '0.95', '--top-k', '20', '--min-p', '0',
@@ -121,6 +138,8 @@ if ($Spec -ne 'none') {
     $serverArgs += '--spec-type', ($types -join ',')
     if ($useDraft) { $serverArgs += '--spec-draft-model', $draft, '--spec-draft-n-max', $SpecDraftMax }
 }
+# The first override that matches a tensor wins, so -ot must come before --n-cpu-moe and --cpu-moe.
+if ($GpuTensors) { $serverArgs += '-ot', "$GpuTensors=CUDA0" }
 if ($MoeCacheFit -and -not (Test-Given 'CpuMoeLayers')) { $serverArgs += '--cpu-moe' }
 elseif ($CpuMoeLayers -gt 0) { $serverArgs += '--n-cpu-moe', $CpuMoeLayers }
 if ($MoeCacheMiB -gt 0) {
@@ -131,8 +150,15 @@ if ($ReasoningBudget -ge 0) { $serverArgs += '--reasoning-budget', $ReasoningBud
 if ($Parallel -gt 0) { $serverArgs += '-np', $Parallel }
 if ($Threads -gt 0 -and (Test-Given 'Threads')) { $serverArgs += '-t', $Threads }
 if ($UBatch -gt 0 -and (Test-Given 'UBatch')) { $serverArgs += '-ub', $UBatch, '-b', [Math]::Max(2048, $UBatch) }
+if ($ThreadsBatch -gt 0) { $serverArgs += '-tb', $ThreadsBatch }
+if ($CpuMask) { $serverArgs += '-C', $CpuMask }
+if ($CpuMaskBatch) { $serverArgs += '-Cb', $CpuMaskBatch }
+if ($CpuStrict) { $serverArgs += '--cpu-strict', '1' }
+if ($Prio -ne 0) { $serverArgs += '--prio', $Prio }
 $serverArgs += $Extra
 
+if ($PrintArgs -and $workDir) { throw '-LoraScale other than 0 or 1 needs the adapter folder as working directory, which a model preset cannot set.' }
+if ($PrintArgs) { $serverArgs | ForEach-Object { "$_" }; return }
 Write-Host "Command: $exe $($serverArgs -join ' ')"
 if ($workDir) { Push-Location -LiteralPath $workDir }
 try { & $exe @serverArgs }

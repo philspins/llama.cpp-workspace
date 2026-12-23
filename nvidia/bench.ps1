@@ -223,7 +223,7 @@ if ($Mode -eq 'server') {
 $model = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00001-of-00002.gguf'
 $part2 = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00002-of-00002.gguf'
 foreach ($f in $model, $part2) {
-    if (-not (Test-Path -LiteralPath $f)) { throw "Missing $f - run .\nvidia\download-models.ps1 -Only moe" }
+    if (-not (Test-Path -LiteralPath $f)) { throw "Missing $f - run .\scripts\download-models.ps1 -Only moe" }
 }
 $exe = Find-LlamaExe 'llama-bench'
 if (-not $DryRun -and (Get-Process llama-server, llama-bench -ErrorAction SilentlyContinue)) {

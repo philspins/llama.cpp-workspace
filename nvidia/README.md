@@ -1,23 +1,25 @@
 # llama.cpp on an NVIDIA GPU (Windows, CUDA)
 
 Scripts for a desktop with an RTX 3080 Ti (12 GB VRAM). They use the **prebuilt** llama.cpp
-CUDA release, so no compiler or CUDA Toolkit is needed. This folder does not depend on the rest of
-the repo: you can copy just `nvidia\` to another machine. For the Intel laptop setup, see
+CUDA release, so no compiler or CUDA Toolkit is needed. Models are downloaded with the shared
+`scripts\download-models.ps1`, so to set up another machine copy `nvidia\` and `scripts\` together. For the Intel laptop setup, see
 [../intel/SETUP-INTEL.md](../intel/SETUP-INTEL.md).
 
 ## Setup
 
 1. Install the latest NVIDIA Game Ready or Studio driver. Check that it works with `nvidia-smi`.
 2. If PowerShell blocks scripts: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
-3. Run these from the folder that contains `nvidia\`:
+3. Run these from the folder that contains `nvidia\` and `scripts\`:
 
 ```powershell
 .\nvidia\install-llama.ps1             # latest release, CUDA 12.4 build, into nvidia\bin
-.\nvidia\download-models.ps1 -Only moe,engram-q8,mmproj-q8   # Qwen4-35B-A3B-Unbound + the files its defaults use, resumable
+.\scripts\download-models.ps1 -Only moe,engram-q8,mmproj-q8   # Qwen4-35B-A3B-Unbound + the files its defaults use, resumable
 .\nvidia\launch-qwen.ps1               # OpenAI-compatible server + web UI on port 8080, all network addresses
 ```
 
 To update llama.cpp, run `install-llama.ps1` again. `nvidia\bin\VERSION.txt` shows the installed tag.
+`.\scripts\download-models.ps1` with no arguments lists all model tags; to watch a download, run
+`.\scripts\watch-downloads.ps1` in a second window (it shows any file growing in `C:\models`).
 
 ## Files
 
@@ -25,14 +27,16 @@ To update llama.cpp, run `install-llama.ps1` again. `nvidia\bin\VERSION.txt` sho
 |---|---|
 | `common.ps1` | shared helpers: models folder, finds `llama-server.exe`, prints GPU info |
 | `install-llama.ps1` | downloads the Windows CUDA release + CUDA runtime DLLs from GitHub into `bin\` |
-| `download-models.ps1` | downloads GGUFs to `C:\models` (`$env:LLAMA_MODELS_DIR` overrides). Tags: `moe`, `engram-q8`, `mmproj-q8`, `mmproj-bf16`, `small`, `dense` |
 | `launch-qwen.ps1` | serves Qwen4-35B-A3B-Unbound with the MoE experts split between VRAM and RAM. `-Engram q8` uses the Q8_0 embedding table (download tag `engram-q8`, 20.3 GiB) instead of the IQ4_NL one in part 2. `-Vision q8` loads the vision projector for image input (download tag `mmproj-q8`; on the CPU unless `-VisionOnGpu`) |
 | `bench.ps1` | tunes `launch-qwen.ps1`: `-Mode sweep` (server stopped) runs llama-bench over `-CpuMoeLayers`, `-UBatch`, `-Threads` and `-CacheType` and prints the fastest settings that fit `-ServerCtx`; `-Mode server` times real chat requests against the running server. Results in `bench-results\` |
 | `find-max-ctx.ps1` | finds the largest `-Ctx` that fits with given settings (default: the sweep's fastest) by starting the real server on port 8090 at candidate sizes and filling each context. Server stopped first |
 | `launch-flint.ps1` | serves Flint v1.1 (coding MoE) the way kingjones777's uncensored build does: Unsloth UD-Q4_K_XL, AtomicChat's adapter at 1.0, DFlash2 draft model plus prompt lookup. Download tags `flint`, `flint-lora`, `flint-draft` |
-| `launch-loyal.ps1` | serves Loyal 6GB (ternary Qwen3.8-27B) fully on the GPU. Needs the patched server from `build-loyal.ps1`. Download tag `loyal` |
-| `build-loyal.ps1` | builds the llama.cpp commit and patch that Loyal 6GB pins, into `build\loyal\bin` at the workspace root. Needs VS 2022 C++ tools and the CUDA Toolkit |
-| `tune-models.ps1` | tunes `launch-flint.ps1` and `launch-loyal.ps1` on the real server (speed, VRAM, context sizes), then runs reasoning benchmarks (`evals\reason-eval.py`) on the tuned settings and on Qwen4 for comparison. Results in `tune-results\` |
+| `launch-loyal.ps1` | serves Loyal 6GB (ternary Qwen3.8-27B) fully on the GPU. Needs the patched server from `build-loyal.ps1`. Download tags `loyal`, `loyal-mmproj` (image input) |
+| `launch-muse.ps1` | serves Muse Glimmer 1.5 30B Uncensored (dense, image input) fully on the GPU, with its DFlash2 draft model and the vision projector on the CPU. Download tags `muse`, `muse-mmproj`, `muse-draft` |
+| `serve-models.ps1` | one llama-server in router mode for Qwen4, Muse, Flint, Loyal (with the patched build) and a small CPU model, each with its launcher's (or tuned) settings, loaded on demand by model name. Claude Code's model menu switches between them (see `claude-local\README.md`) |
+| `build-loyal.ps1` | copies `nvidia\bin`'s llama.cpp release to `build\patched\bin` with `llama.dll` rebuilt from the same release plus the model-side part of Loyal 6GB's patch (the release's own kernels stay). Once `check-patched.ps1` passes every launcher uses it (`$env:LLAMA_CUDA_BIN` overrides). Needs VS 2022 C++ tools, not the CUDA Toolkit |
+| `check-patched.ps1` | checks that build: Loyal answers three questions (and reads an image), and Qwen4 runs as fast on it as on the release build |
+| `tune-models.ps1` | tunes `launch-flint.ps1`, `launch-loyal.ps1` and `launch-muse.ps1` on the real server (speed, VRAM, context sizes), then runs reasoning benchmarks (`evals\reason-eval.py`) on the tuned settings and on Qwen4 for comparison. Results in `tune-results\` |
 | `update-hosts.ps1` | writes a `llama.local <ip>` hosts entry from the active network adapter's IP. Run by the scheduled task below |
 | `setup-task.ps1` | registers (or with `-Remove`, deletes) the "Update llama hosts" scheduled task. Run once from an admin PowerShell |
 
@@ -85,13 +89,15 @@ VRAM fails instead of silently spilling into system RAM.
 To re-tune (another GPU, driver or model): `.\nvidia\bench.ps1` for speed, then
 `.\nvidia\find-max-ctx.ps1 -CpuMoeLayers N` for the context size, with the server stopped.
 
-## Flint v1.1 and Loyal 6GB
+## Flint v1.1, Loyal 6GB and Muse Glimmer 1.5
 
-Two candidates to compare with Qwen4. Get them ready, then let `tune-models.ps1` tune and test both:
+Three candidates to compare with Qwen4. Get them ready, then let `tune-models.ps1` tune and test them:
 
 ```powershell
-.\nvidia\download-models.ps1 -Only flint,flint-lora,flint-draft,loyal   # ~24 GiB
-.\nvidia\build-loyal.ps1                  # once; needs the CUDA Toolkit (see the script's help)
+.\scripts\download-models.ps1 -Only flint,flint-lora,flint-draft,loyal,loyal-mmproj   # ~25 GiB
+.\scripts\download-models.ps1 -Only muse,muse-mmproj,muse-draft                       # ~14 GiB
+.\nvidia\build-loyal.ps1                  # once (and after updating nvidia\bin); needs VS 2022 C++ tools
+.\nvidia\check-patched.ps1               # Loyal answers correctly, Qwen4 speed unchanged
 .\nvidia\tune-models.ps1 -WaitForGpu      # starts when no llama-server runs; about a day in all
 ```
 
@@ -99,13 +105,28 @@ Two candidates to compare with Qwen4. Get them ready, then let `tune-models.ps1`
   kingjones777's recipe (64K context, `-CpuMoeLayers 38` as a first guess). Its KV cache is small
   (~15 KB per token with q8_0), so long contexts cost little VRAM, but generation slows as the
   context fills.
-- **Loyal** (`launch-loyal.ps1`) fits on the GPU whole. It needs its own build: stock releases have
-  no CUDA kernels for its ternary weights. The presence penalty defaults to 0, not the card's 1.5,
-  which changes code that has to be repeated exactly.
-- `tune-models.ps1` tunes each model at the context you plan to serve (`-FlintCtx`, `-LoyalCtx`),
-  measures every size in `-CtxSizes` deep into the context, then runs `evals\reason-eval.py` (AIME
-  2026, MATH-500 and MMLU-Pro subsets) on Flint, Loyal and Qwen4. `tune-results\report.md` has the
+- **Loyal** (`launch-loyal.ps1`) fits on the GPU whole. It needs the build from `build-loyal.ps1`:
+  stock releases don't know its weight rotation mode. That build is the same llama.cpp release as
+  `nvidia\bin` plus Loyal's rotation code (its patch's own CUDA kernels are left out: llama.cpp has
+  had TQ1_0 kernels since 2026-12-18), so it runs the other models too and Loyal can join
+  `serve-models.ps1`. The presence penalty defaults to 0, not the card's 1.5,
+  which changes code that has to be repeated exactly. Loyal has no vision projector of its own;
+  `-Vision f16` (the default) loads the stock Qwen3.8-27B one. It reads a printed number correctly;
+  nobody has measured how well a ternary Loyal reads harder images.
+- **Muse** (`launch-muse.ps1`) is dense: all 52 layers (9.1 GiB) on the GPU, plus the 1.5 GiB DFlash2
+  draft model. Its KV cache is small (~7 KiB per token with q8_0), but the drafter leaves little VRAM;
+  without it (`-Spec ngram`) there is room for much longer contexts. The 3.6 GiB vision projector
+  runs on the CPU. The chat template has no thinking-off mode; Claude Code's effort levels are
+  mapped to Muse's (low, medium, high, xhigh).
+- **Images:** Qwen4 (`-Vision q8`), Muse and Loyal (`-Vision f16`) take images. Flint is text only:
+  no vision model exists for it.
+- `tune-models.ps1` tunes each model at the context you plan to serve (`-FlintCtx`, `-LoyalCtx`, `-MuseCtx`),
+  measures every size in `-CtxSizes` deep into the context and saves the configuration that fits
+  there, then runs `evals\reason-eval.py` (AIME
+  2026, MATH-500 and MMLU-Pro subsets) on Flint, Loyal, Muse and Qwen4. `tune-results\report.md` has the
   launcher arguments to use and the accuracy, reasoning length and loop counts side by side.
+  `-Models flint -Phases extras` then tries P-core thread pinning, a q4_0 V cache and single expert
+  tensors in VRAM on top of Flint's result.
 
 ## Notes
 

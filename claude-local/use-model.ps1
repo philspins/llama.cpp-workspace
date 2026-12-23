@@ -6,6 +6,13 @@
 .DESCRIPTION
   'local'  adds the local-model env keys to <Repo>\.claude\settings.local.json (merging with
            anything already in that file) and keeps that file out of git via .git\info\exclude.
+           It asks the running llama-server for its model name and context size, so Claude Code
+           shows the real name and compacts the conversation before the context is full. Start the
+           server first, and run 'local' again after you start a different model.
+           With nvidia\serve-models.ps1 (several models, loaded on demand) the rows of Claude Code's
+           model menu are mapped to its models: -Opus, -Sonnet, -Fable, -Haiku (defaults qwen4,
+           muse, flint, small), plus one extra row, -Custom (default loyal). Pick a row with /model to switch. Haiku also serves Claude Code's
+           background requests, so it should be a model that is always loaded (small, on the CPU).
   'remote' [address]  the same, but pointed at a llama-server on another computer. The address is an
            IP address or host name, optionally with a port (192.168.1.50 or 192.168.1.50:9000);
            it defaults to dark-quasar.local, and the port is 8080 unless you give one here or
@@ -52,6 +59,14 @@ param(
     [string]$BaseUrl = 'http://127.0.0.1:8080',  # 'local' only; the other modes build their own from -Address
     [ValidateRange(1, 65535)][int]$Port = 8080,  # 'remote' only, when -Address has no :port ('atomic' uses 1337 and 'magnitude' 10100 unless you give -Port)
     [string]$Model,                              # 'atomic'/'magnitude' only: model name; default = the only one the server lists
+    # 'local'/'remote' with nvidia\serve-models.ps1: which of its models each model-menu row loads. A model
+    # the server does not list is skipped. -Main is the model new sessions start on (default: -Opus).
+    [string]$Opus = 'qwen4',
+    [string]$Sonnet = 'muse',
+    [string]$Fable = 'flint',
+    [string]$Haiku = 'small',
+    [string]$Custom = 'loyal',
+    [string]$Main = '',
     [string]$ApiKey                              # 'atomic'/'magnitude' only: the server's API key, if it has one
 )
 $ErrorActionPreference = 'Stop'
@@ -97,8 +112,17 @@ $localEnv = [ordered]@{
     # llama-server (hybrid model, checkpoints only from user messages on) re-reads the whole prompt.
     ENABLE_TOOL_SEARCH                       = 'false'
 }
-# Env keys only 'atomic' and 'magnitude' set; removed on every switch.
-$namedEnv = @('CLAUDE_CODE_MAX_CONTEXT_TOKENS')
+# Env keys only some modes set; removed on every switch.
+$Tiers = 'OPUS', 'SONNET', 'FABLE', 'HAIKU'
+$namedEnv = @('CLAUDE_CODE_MAX_CONTEXT_TOKENS', 'ANTHROPIC_CUSTOM_MODEL_OPTION', 'ANTHROPIC_CUSTOM_MODEL_OPTION_NAME',
+              'ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION') + @(foreach ($t in $Tiers) {
+    foreach ($suffix in '', '_NAME', '_DESCRIPTION') { if ("$t$suffix" -ne 'HAIKU') { "ANTHROPIC_DEFAULT_${t}_MODEL$suffix" } }
+})
+# Names shown in Claude Code's model menu for the models the launchers serve (by their --alias).
+$FriendlyNames = @{
+    qwen4 = 'Qwen4 35B-A3B Unbound'; muse = 'Muse Glimmer 1.5 30B'; flint = 'Flint v1.1 40B-A2.5B'
+    loyal = 'Loyal 6GB'; small = 'Qwen3.5 2B on CPU'
+}
 # Env keys from earlier versions of this script; removed on every switch.
 $legacyEnv = @('ENABLE_CLAUDEAI_MCP_SERVERS')
 
@@ -157,11 +181,6 @@ function Get-FromServer([string]$Url, [string]$Path, [hashtable]$Headers = @{}) 
     return $null
 }
 
-function Test-ServerUp([string]$Url) {
-    $r = Get-FromServer $Url '/health'
-    return [bool]($r -and $r.Status -eq 200)
-}
-
 # Atomic Chat and Magnitude have no llama-server /health; their model list gives the names and context sizes.
 # $Url is the server root. Error is $null when the server answered with that list.
 function Get-Named($Server, [string]$Url, [string]$Token) {
@@ -175,16 +194,38 @@ function Get-Named($Server, [string]$Url, [string]$Token) {
     return [pscustomobject]@{ Error = $err; Models = $models }
 }
 
+# What a llama-server serves, from /v1/models: one model (Router = $false) or, in router mode
+# (nvidia\serve-models.ps1), every model it can load. Models: Id, Context (0 = unknown), Status.
+# $null when nothing answers.
+function Get-LlamaModels([string]$Url) {
+    $r = Get-FromServer $Url '/v1/models'
+    if (-not $r -or $r.Status -ne 200) { return $null }
+    $data = @(($r.Content | ConvertFrom-Json).data)
+    $router = [bool]($data | Where-Object { $_.PSObject.Properties['status'] })
+    $models = @($data | ForEach-Object {
+        $ctx = if ($_.PSObject.Properties['context_length']) { $_.context_length } elseif ($_.PSObject.Properties['meta']) { $_.meta.n_ctx } else { 0 }
+        $status = if ($_.PSObject.Properties['status']) { $_.status.value } else { 'loaded' }
+        [pscustomobject]@{ Id = $_.id; Context = [int]$ctx; Status = $status }
+    })
+    [pscustomobject]@{ Router = $router; Models = $models }
+}
+
+function Get-MenuName([string]$Id) {
+    $name = if ($FriendlyNames[$Id]) { $FriendlyNames[$Id] } else { $Id }
+    "$name (local)"
+}
+
 function Format-Listed($listing) { if ($listing.Models) { $listing.Models.Id -join ', ' } else { 'none' } }
 
 # claude = no custom server configured; magnitude = Magnitude's Anthropic path; atomic = a real model name
-# (llama-server ignores the name, so the other modes use 'local'); local = loopback address; remote = anything else.
-function Get-Mode($url, $model) {
+# without the menu rows the llama-server modes write (those use the server's own names, or 'local' when
+# it had none); local = loopback address; remote = anything else.
+function Get-Mode($url, $model, $rows) {
     if (-not $url) { return 'claude' }
     $u = $null
     $isUri = [uri]::TryCreate($url, [UriKind]::Absolute, [ref]$u)
     if ($isUri -and $u.AbsolutePath.TrimEnd('/') -eq $NamedServers.magnitude.Messages) { return 'magnitude' }
-    if ($model -and $model -ne 'local') { return 'atomic' }
+    if ($model -and $model -ne 'local' -and -not $rows) { return 'atomic' }
     if ($isUri -and $u.IsLoopback) { return 'local' }
     return 'remote'
 }
@@ -206,23 +247,38 @@ function Get-Env([string]$Name) {
 }
 $configuredUrl = Get-Env 'ANTHROPIC_BASE_URL'
 $configuredModel = Get-Env 'ANTHROPIC_MODEL'
-$current = Get-Mode $configuredUrl $configuredModel
+$current = Get-Mode $configuredUrl $configuredModel (Get-Env 'ANTHROPIC_DEFAULT_OPUS_MODEL')
 
 switch ($Use) {
     'status' {
         Write-Host "Repo:   $Repo"
-        Write-Host "Model:  $current$(if ($configuredUrl) { " ($configuredUrl)" })"
+        Write-Host "Mode:   $current$(if ($configuredUrl) { " ($configuredUrl)" })"
+        if ($configuredModel) { Write-Host "Name:   $configuredModel$(if (Get-Env 'CLAUDE_CODE_MAX_CONTEXT_TOKENS') { ", context $(Get-Env 'CLAUDE_CODE_MAX_CONTEXT_TOKENS') tokens" })" }
         $checkUrl = if ($configuredUrl) { $configuredUrl } else { $BaseUrl }
         $srv = $NamedServers[$current]
         if ($srv) {
             $root = ([uri]$checkUrl).GetLeftPart('Authority')
-            Write-Host "Name:   $configuredModel"
             $listing = Get-Named $srv $root (Get-Env 'ANTHROPIC_AUTH_TOKEN')
             if ($listing.Error) { Write-Host "Server: $($listing.Error)" }
             elseif ($listing.Models.Id -contains $configuredModel) { Write-Host "Server: up at $root, model $($srv.Listed)" }
             else { Write-Host "Server: up at $root, but this model is not $($srv.Listed) ($($srv.Listed): $(Format-Listed $listing)). Run '$current' again to switch." }
         } else {
-            Write-Host "Server: $(if (Test-ServerUp $checkUrl) { "up at $checkUrl" } else { "not running at $checkUrl" })"
+            $served = Get-LlamaModels $checkUrl
+            if (-not $served) { Write-Host "Server: not running at $checkUrl" }
+            elseif ($served.Router) {
+                Write-Host "Server: up at $checkUrl, router with $(($served.Models | ForEach-Object { "$($_.Id) ($($_.Status))" }) -join ', ')"
+                $missing = if ($current -eq 'claude') { @() } else { @(@($configuredModel, (Get-Env 'ANTHROPIC_CUSTOM_MODEL_OPTION')) + @($Tiers | ForEach-Object { Get-Env "ANTHROPIC_DEFAULT_${_}_MODEL" }) |
+                             Where-Object { $_ -and $served.Models.Id -notcontains $_ } | Select-Object -Unique) }
+                if ($missing) { Write-Warning "The settings name models this server does not have: $($missing -join ', '). Run '$current' again." }
+            } else {
+                $one = $served.Models[0]
+                Write-Host "Server: up at $checkUrl, serving $($one.Id)$(if ($one.Context) { ", context $($one.Context)" })"
+                if ($current -eq 'claude') { }   # not used by this repo; nothing to compare
+                elseif ($one.Id -match '[\\/]|\.gguf$') { Write-Warning "The server has no model name (--alias), so Claude Code can only call it 'local'. The launchers in nvidia\ set one." }
+                elseif ($configuredModel -ne $one.Id) { Write-Warning "The settings say '$configuredModel' but the server runs '$($one.Id)'. Run '$current' again, then start a new Claude Code session." }
+                $max = Get-Env 'CLAUDE_CODE_MAX_CONTEXT_TOKENS'
+                if ($current -ne 'claude' -and $one.Context -and $max -ne "$($one.Context)") { Write-Warning "The settings give a $(if ($max) { "$max-token" } else { '1M-token (default)' }) context; the server has $($one.Context). Run '$current' again." }
+            }
         }
     }
     { $_ -in 'local', 'remote', 'atomic', 'magnitude' } {
@@ -242,6 +298,51 @@ switch ($Use) {
             if ($ApiKey) { $useEnv.ANTHROPIC_AUTH_TOKEN = $ApiKey }
             # Claude Code does not know this model name, so it would assume a 1M-token window and compact too late.
             if ($listed.Context) { $useEnv.CLAUDE_CODE_MAX_CONTEXT_TOKENS = [string]$listed.Context }
+        } else {
+            $served = Get-LlamaModels $BaseUrl
+            $menu = [ordered]@{}   # tier -> model id
+            if (-not $served) {
+                $llamaNote = "No llama-server answered at $BaseUrl, so Claude Code gets the placeholder name 'local' and assumes a 1M-token context. Start the server, then run '$Use' again."
+            } elseif (-not $served.Router) {
+                $one = $served.Models[0]
+                if ($one.Id -match '[\\/]|\.gguf$') {
+                    $llamaNote = "The server has no model name (--alias), only its file: Claude Code shows 'local'. The launchers in nvidia\ set one."
+                } else {
+                    foreach ($t in $Tiers) { $menu[$t] = $one.Id }
+                    $useEnv.ANTHROPIC_MODEL = $one.Id
+                }
+                if ($one.Context) { $useEnv.CLAUDE_CODE_MAX_CONTEXT_TOKENS = [string]$one.Context }
+            } else {
+                $ids = @($served.Models.Id)
+                $want = [ordered]@{ OPUS = $Opus; SONNET = $Sonnet; FABLE = $Fable; HAIKU = $Haiku }
+                foreach ($t in $want.Keys) {
+                    if ($ids -contains $want[$t]) { $menu[$t] = $want[$t] }
+                    else { Write-Warning "The server has no model '$($want[$t])' for the $t row ($($ids -join ', ')). Give -$($t.Substring(0,1) + $t.Substring(1).ToLower())." }
+                }
+                $first = if ($Main) { $Main } elseif ($menu.OPUS) { $menu.OPUS } else { @($menu.Values)[0] }
+                if (-not $first -or $ids -notcontains $first) { throw "The server lists $($ids -join ', '); none of them is mapped. Give -Main and the row parameters." }
+                # A row without a model loads the main one, not a Claude model name the server would refuse.
+                foreach ($t in $Tiers) { if (-not $menu[$t]) { $menu[$t] = $first } }
+                # The extra row, only when the server has that model (Loyal needs the patched build).
+                if ($Custom -and $ids -contains $Custom -and @($menu.Values) -notcontains $Custom) {
+                    $ctx = ($served.Models | Where-Object Id -eq $Custom | Select-Object -First 1).Context
+                    $useEnv.ANTHROPIC_CUSTOM_MODEL_OPTION = $Custom
+                    $useEnv.ANTHROPIC_CUSTOM_MODEL_OPTION_NAME = Get-MenuName $Custom
+                    $useEnv.ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION = "llama.cpp$(if ($ctx) { ", $([int]($ctx / 1024))K context" })"
+                }
+                $useEnv.ANTHROPIC_MODEL = $first
+                # One window for every model: the smallest of the menu models, Haiku aside (background only).
+                $menuIds = @($menu.Values) + @($useEnv['ANTHROPIC_CUSTOM_MODEL_OPTION'] | Where-Object { $_ })
+                $ctxs = @($served.Models | Where-Object { $_.Id -ne $menu.HAIKU -and $menuIds -contains $_.Id -and $_.Context -gt 0 } | ForEach-Object Context)
+                if ($ctxs) { $useEnv.CLAUDE_CODE_MAX_CONTEXT_TOKENS = [string](($ctxs | Measure-Object -Minimum).Minimum) }
+            }
+            foreach ($t in $menu.Keys) {
+                $id = $menu[$t]
+                $useEnv["ANTHROPIC_DEFAULT_${t}_MODEL"] = $id
+                $useEnv["ANTHROPIC_DEFAULT_${t}_MODEL_NAME"] = Get-MenuName $id
+                $ctx = ($served.Models | Where-Object Id -eq $id | Select-Object -First 1).Context
+                $useEnv["ANTHROPIC_DEFAULT_${t}_MODEL_DESCRIPTION"] = "llama.cpp$(if ($ctx) { ", $([int]($ctx / 1024))K context" })"
+            }
         }
         if (-not $settings.PSObject.Properties['env']) { $settings | Add-Member -NotePropertyName env -NotePropertyValue ([pscustomobject]@{}) }
         foreach ($k in $namedEnv) { $settings.env.PSObject.Properties.Remove($k) }
@@ -262,7 +363,19 @@ switch ($Use) {
             elseif (-not $listed) { Write-Warning "$($Named.Label) at $ServerUrl does not list $Model ($($Named.Listed): $(Format-Listed $listing))." }
         } elseif ($Use -eq 'remote') { Write-Host "Switched to REMOTE model at $BaseUrl for new Claude Code sessions in: $Repo" }
         else { Write-Host "Switched to LOCAL model for new Claude Code sessions in: $Repo" }
-        if (-not $Named -and -not (Test-ServerUp $BaseUrl)) {
+        if (-not $Named) {
+            if ($llamaNote) { Write-Warning $llamaNote }
+            if ($menu.Count) {
+                Write-Host "Model:   $($useEnv.ANTHROPIC_MODEL)$(if ($useEnv.CLAUDE_CODE_MAX_CONTEXT_TOKENS) { ", context $($useEnv.CLAUDE_CODE_MAX_CONTEXT_TOKENS) tokens" })"
+                if ($served.Router) {
+                    Write-Host 'Menu rows (/model):'
+                    foreach ($t in $Tiers) { Write-Host ("  {0,-7} {1}" -f ($t.Substring(0,1) + $t.Substring(1).ToLower()), (Get-MenuName $menu[$t])) }
+                    if ($useEnv['ANTHROPIC_CUSTOM_MODEL_OPTION']) { Write-Host ("  {0,-7} {1}" -f 'extra', $useEnv.ANTHROPIC_CUSTOM_MODEL_OPTION_NAME) }
+                    elseif ($Custom -and @($served.Models.Id) -notcontains $Custom) { Write-Host "  ($Custom is not on this server, so there is no extra row.)" }
+                }
+            }
+        }
+        if (-not $Named -and -not $served) {
             if ($Use -eq 'remote') {
                 Write-Warning ("No server answered at $BaseUrl. On the other computer, start llama-server listening on the network " +
                     "(--host 0.0.0.0, e.g. nvidia\launch-qwen.ps1 -ListenHost 0.0.0.0) and allow port $(([uri]$BaseUrl).Port) through its firewall.")

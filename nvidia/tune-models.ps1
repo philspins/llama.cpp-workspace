@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-  Tune launch-flint.ps1 and launch-loyal.ps1 for this machine, then run reasoning benchmarks on the
+  Tune launch-flint.ps1, launch-loyal.ps1 and launch-muse.ps1 for this machine, then run reasoning benchmarks on the
   tuned settings (and on the current Qwen4 settings, for comparison).
 
 .DESCRIPTION
   Stop llama-server first, or pass -WaitForGpu to start once the GPU is free (for example after the
   quality evals). Everything runs on -Port (default 8090), so it can't be mistaken for your normal server.
 
-  Phase "tune" (flint, loyal). Starts the real server through its launcher once per configuration,
+  Phase "tune" (flint, loyal, muse). Starts the real server through its launcher once per configuration,
   then times it with .\nvidia\bench.ps1 -Mode server, twice on the same server:
     summarize  a ~-ServerPrompt token prompt, then a follow-up adding -StepPrompt tokens
     edit       the same, but the model repeats the code with comments added: output that copies the
@@ -21,11 +21,22 @@
            placement2 -CpuMoeLayers around the best, now that the speculative setup is fixed
            ubatch, threads, kv
     loyal  ubatch, spec (none, ngram), kv
-  All at -FlintCtx / -LoyalCtx tokens of context. Then a context stage starts the winner at each of
-  -CtxSizes (for Flint, moving expert layers to RAM until it fits) and measures it with a prompt
-  filling 3/4 of that context, so you see how fast it runs deep into a long session.
+    muse   spec (none, ngram, dflash2, dflash2+ngram), draft (-SpecDraftMax 4, 8, 15), ubatch, kv
+  All at -FlintCtx / -LoyalCtx / -MuseCtx tokens of context, with the launchers' vision projector
+  loaded (on the CPU). Then a context stage starts the winner at each of -CtxSizes and measures it
+  with a prompt filling 3/4 of that context, so you see how fast it runs deep into a long session.
+  When a size does not fit, Flint moves expert layers to RAM and Muse drops its draft model
+  (dflash2 -> ngram) until it does.
 
-  Phase "eval" (flint, loyal, qwen). Starts each model with its tuned settings (Qwen4 with the
+  Phase "extras" (flint only, not run by default). Starts from flint-best.json and measures with a
+  prompt filling 3/4 of the context, as the context stage does. Stages, each kept only when it is
+  2% faster (vcache: 5%) and still fits:
+    cpu        one thread per P-core or all P-core threads (pinned), or high priority
+    vcache     -CacheTypeV q4_0 with the same and with one fewer -CpuMoeLayers
+    tensors    one or two expert tensors of the last RAM layer kept in VRAM (-GpuTensors)
+  Results go to flint-extras.csv; a winner replaces flint-best.json.
+
+  Phase "eval" (flint, loyal, muse, qwen). Starts each model with its tuned settings (Qwen4 with the
   quality-eval settings from evals\serve-eval.ps1) and runs evals\reason-eval.py: AIME 2026, a MATH-500
   subset and an MMLU-Pro subset, thinking on, up to 32K tokens per answer. It reports accuracy and how
   often the reasoning hits the limit, loops or ends without an answer.
@@ -41,13 +52,14 @@
   .\nvidia\tune-models.ps1 -Phases eval -AimeLimit 10 -MathLimit 50 -MmluProLimit 70   # a shorter eval
 #>
 param(
-    [ValidateSet('flint', 'loyal', 'qwen')][string[]]$Models = @('flint', 'loyal', 'qwen'),
-    [ValidateSet('tune', 'eval')][string[]]$Phases = @('tune', 'eval'),
+    [ValidateSet('flint', 'loyal', 'muse', 'qwen')][string[]]$Models = @('flint', 'loyal', 'muse', 'qwen'),
+    [ValidateSet('tune', 'extras', 'eval')][string[]]$Phases = @('tune', 'eval'),
     [int]$Port = 8090,
     [int]$HeadroomMiB = 512,
     # Context the speed stages run at (the size you plan to serve).
     [int]$FlintCtx = 131072,
     [int]$LoyalCtx = 98304,
+    [int]$MuseCtx = 65536,
     [int[]]$CtxSizes = @(65536, 98304, 131072, 196608, 262144),
     # A Claude Code step, as in bench.ps1.
     [int]$ServerPrompt = 20000,
@@ -73,7 +85,7 @@ param(
 $ws = Split-Path -Parent $PSScriptRoot
 $base = "http://127.0.0.1:$Port"
 $bench = Join-Path $PSScriptRoot 'bench.ps1'
-$launchers = @{ flint = 'launch-flint.ps1'; loyal = 'launch-loyal.ps1'; qwen = 'launch-qwen.ps1' }
+$launchers = @{ flint = 'launch-flint.ps1'; loyal = 'launch-loyal.ps1'; muse = 'launch-muse.ps1'; qwen = 'launch-qwen.ps1' }
 if ($Phases -contains 'eval' -and -not (Test-Path -LiteralPath $Python)) { throw "Python with 'datasets' not found: $Python (see evals\)." }
 if ($Fresh -and (Test-Path -LiteralPath $OutDir)) { Remove-Item -LiteralPath $OutDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
@@ -195,7 +207,9 @@ function Measure-Config([string]$Model, [string]$Stage, [hashtable]$C, [string]$
             if ($code -ne 0) { $ok = $false; break }
         }
         Stop-TestServer $w
-        $rows = @(Import-Csv -LiteralPath (Join-Path $dir 'server.csv') -ErrorAction SilentlyContinue)
+        # No server.csv when the server crashed mid-run (e.g. out of VRAM on a long prompt).
+        $serverCsv = Join-Path $dir 'server.csv'
+        $rows = if (Test-Path -LiteralPath $serverCsv) { @(Import-Csv -LiteralPath $serverCsv) } else { @() }
         $cold = $rows | Where-Object { $_.request -eq 'cold' -and $_.label -eq $name } | Select-Object -First 1
         $sum = $rows | Where-Object { $_.request -eq 'follow-up' -and $_.label -eq $name } | Select-Object -First 1
         $edit = $rows | Where-Object { $_.request -eq 'follow-up' -and $_.label -eq "$name [edit]" } | Select-Object -First 1
@@ -245,6 +259,15 @@ function Get-Stages([string]$Model) {
             threads    = { param($b) foreach ($n in 16, 24, 32) { $c = $b.Clone(); $c.Threads = $n; $c } }
             kv         = { param($b) foreach ($t in 'q8_0', 'f16') { $c = $b.Clone(); $c.CacheType = $t; $c } }
         }
+    } elseif ($Model -eq 'muse') {
+        [ordered]@{
+            spec   = { param($b)
+                foreach ($s in 'none', 'ngram', 'dflash2', 'dflash2+ngram') { $c = $b.Clone(); $c.Spec = $s; if ($s -like 'dflash2*') { $c.SpecDraftMax = 15 } else { $c.Remove('SpecDraftMax') }; $c } }
+            draft  = { param($b)
+                if ($b.Spec -like 'dflash2*') { foreach ($n in 4, 8, 15) { $c = $b.Clone(); $c.SpecDraftMax = $n; $c } } }
+            ubatch = { param($b) foreach ($n in 256, 512, 1024) { $c = $b.Clone(); $c.UBatch = $n; $c } }
+            kv     = { param($b) foreach ($t in 'q8_0', 'f16') { $c = $b.Clone(); $c.CacheType = $t; $c } }
+        }
     } else {
         [ordered]@{
             ubatch = { param($b) foreach ($n in 512, 1024, 2048) { $c = $b.Clone(); $c.UBatch = $n; $c } }
@@ -271,8 +294,14 @@ function Invoke-Tune([string]$Model) {
             foreach ($r in Import-Csv -LiteralPath $f) { $script:measured["$f|$($r.config)"] = $r; $script:runNo++ }
         }
     }
+    # A run cut off before its CSV row still has a log folder: do not use its number again.
+    $last = Get-ChildItem -LiteralPath $logDir -Directory -Filter "$Model-*" -ErrorAction SilentlyContinue |
+            ForEach-Object { if ($_.Name -match "^$Model-(\d+)$") { [int]$Matches[1] } } | Measure-Object -Maximum
+    $script:runNo = [Math]::Max($script:runNo, [int]$last.Maximum + 1)
     $best = if ($Model -eq 'flint') {
         @{ Ctx = $FlintCtx; CpuMoeLayers = 38; Spec = 'dflash2+ngram'; SpecDraftMax = 3; UBatch = 2048; Threads = 24; CacheType = 'q8_0' }
+    } elseif ($Model -eq 'muse') {
+        @{ Ctx = $MuseCtx; Spec = 'dflash2'; SpecDraftMax = 15; UBatch = 512; CacheType = 'q8_0' }
     } else {
         @{ Ctx = $LoyalCtx; UBatch = 1024; Spec = 'none'; CacheType = 'q8_0' }
     }
@@ -295,6 +324,7 @@ function Invoke-Tune([string]$Model) {
 
     # Context stage: the winner at each size, measured deep into the context.
     $ctxCsv = Join-Path $OutDir "$Model-context.csv"
+    $deepBest = $null
     foreach ($ctx in $CtxSizes) {
         $c = $best.Clone(); $c.Ctx = $ctx
         $r = Measure-Config $Model 'context' $c $ctxCsv -Deep
@@ -303,11 +333,71 @@ function Invoke-Tune([string]$Model) {
             $c = $c.Clone(); $c.CpuMoeLayers += 1
             $r = Measure-Config $Model 'context' $c $ctxCsv -Deep
         }
+        # Muse: the draft model is the only part that can give up VRAM without moving layers to the CPU.
+        if ($Model -eq 'muse' -and $c.Spec -like 'dflash2*' -and $r.status -ne 'fits' -and $r.status -ne 'bench failed') {
+            $c = $c.Clone(); $c.Spec = 'ngram'; $c.Remove('SpecDraftMax')
+            $r = Measure-Config $Model 'context' $c $ctxCsv -Deep
+        }
+        if ($ctx -eq $best.Ctx -and $r.status -eq 'fits') { $deepBest = $c }
+    }
+    # A full context needs more VRAM than the short tune prompts. Save the configuration
+    # that fit with the context 3/4 full, so that long sessions do not run out of memory.
+    if ($deepBest -and (Format-Config $deepBest) -ne (Format-Config $best)) {
+        Write-Warning "$Model needs $(Format-Config $deepBest) to fit with a full context; saving that."
+        $best = $deepBest
+        $best | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $OutDir "$Model-best.json") -Encoding utf8
     }
     Write-Host ''
     Write-Host "$Model fastest at $($best.Ctx) context: .\nvidia\$($launchers[$Model]) $(Format-Config $best)" -ForegroundColor Green
     Write-Host "Context sizes (generation measured with 3/4 of the context filled):"
     Import-Csv -LiteralPath $ctxCsv | Where-Object status -eq 'fits' | Format-Table config, vram_peak_mib, cold_pp_tps, tg_tps -AutoSize | Out-Host
+}
+
+# --- Flint extras: settings the tune phase does not try, measured deep into the context ---
+function Invoke-FlintExtras {
+    $best = Read-Best 'flint'
+    if (-not $best) { Write-Warning 'flint has no tuned settings yet (flint-best.json). Run -Phases tune first.'; return }
+    $csv = Join-Path $OutDir 'flint-extras.csv'
+    $script:measured = @{}
+    if (Test-Path -LiteralPath $csv) { foreach ($r in Import-Csv -LiteralPath $csv) { $script:measured["$csv|$($r.config)"] = $r } }
+    # Number the runs after the last log folder: a run cut off before its CSV row still has a folder.
+    $last = Get-ChildItem -LiteralPath $logDir -Directory -Filter 'flint-*' -ErrorAction SilentlyContinue |
+            ForEach-Object { if ($_.Name -match '^flint-(\d+)$') { [int]$Matches[1] } } | Measure-Object -Maximum
+    $script:runNo = [int]$last.Maximum + 1
+    $start = Format-Config $best
+    $bestRes = Measure-Config 'flint' 'extras base' $best $csv -Deep
+    if ((Get-Score $bestRes) -eq [double]::MaxValue) { Write-Warning "flint-best.json does not fit deep into the context ($start); stopping."; return }
+
+    $stages = [ordered]@{
+        cpu     = { param($b)
+            $c = $b.Clone(); $c.Threads = 8; $c.CpuMask = '0x5555'; $c.CpuMaskBatch = '0xFFFFFFFF'; $c.CpuStrict = $true; $c.ThreadsBatch = 24; $c
+            $c = $b.Clone(); $c.Threads = 16; $c.CpuMask = '0xFFFF'; $c.CpuMaskBatch = '0xFFFFFFFF'; $c.CpuStrict = $true; $c.ThreadsBatch = 24; $c
+            $c = $b.Clone(); $c.Prio = 2; $c }
+        vcache  = { param($b)
+            foreach ($d in 0, -1) { $c = $b.Clone(); $c.CacheTypeV = 'q4_0'; $c.CpuMoeLayers = $b.CpuMoeLayers + $d; $c } }
+        tensors = { param($b)
+            # --n-cpu-moe N puts the experts of layers 0..N-1 in RAM: N-1 is the last of them.
+            $l = $b.CpuMoeLayers - 1
+            foreach ($t in 'up', 'down', '(gate|up)') { $c = $b.Clone(); $c.GpuTensors = "blk\.$l\.ffn_${t}_exps"; $c } }
+    }
+    foreach ($stage in $stages.Keys) {
+        $results = foreach ($c in @(& $stages[$stage] $best)) { @{ C = $c; R = (Measure-Config 'flint' "extras $stage" $c $csv -Deep) } }
+        $win = $results | Sort-Object { Get-Score $_.R } | Select-Object -First 1
+        # A q4_0 V cache costs some quality at long context: it must win by more than the noise.
+        $need = if ($stage -eq 'vcache') { 0.95 } else { 0.98 }
+        if ((Get-Score $win.R) -lt $need * (Get-Score $bestRes)) {
+            $best = $win.C; $bestRes = $win.R
+            Write-Host ("  best extras {0}: {1} -> step {2} s" -f $stage, (Format-Config $best), $bestRes.step_s) -ForegroundColor Green
+        } else {
+            Write-Host ("  best extras {0}: no change ({1} s)" -f $stage, $bestRes.step_s) -ForegroundColor Green
+        }
+    }
+    if ((Format-Config $best) -ne $start) {
+        $best | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $OutDir 'flint-best.json') -Encoding utf8
+        Write-Host "flint-best.json updated: $(Format-Config $best)" -ForegroundColor Green
+    } else {
+        Write-Host "flint-best.json unchanged: none of the extras was 2% faster." -ForegroundColor Green
+    }
 }
 
 # --- reasoning eval ---
@@ -342,12 +432,12 @@ function Invoke-Eval([string]$Model) {
 
 function Write-Report {
     $lines = @('# Tuning and reasoning results', '', "Written $(Get-Date -Format 'yyyy-MM-dd HH:mm') by nvidia\tune-models.ps1.", '')
-    foreach ($m in 'flint', 'loyal') {
+    foreach ($m in 'flint', 'loyal', 'muse') {
         $b = Read-Best $m
         if ($b) { $lines += "- $m tuned settings: ``.\nvidia\$($launchers[$m]) $(Format-Config $b)``" }
     }
     $lines += '', '| model | suite | n | accuracy % | mean tokens | hit limit | loops | empty | unclosed | gen t/s | hours |', '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|'
-    foreach ($m in 'flint', 'loyal', 'qwen') {
+    foreach ($m in 'flint', 'loyal', 'muse', 'qwen') {
         $f = Join-Path $OutDir "reason\$m\summary.json"
         if (-not (Test-Path -LiteralPath $f)) { continue }
         $s = Get-Content -LiteralPath $f -Raw | ConvertFrom-Json
@@ -364,5 +454,6 @@ function Write-Report {
 }
 
 if ($Phases -contains 'tune') { foreach ($m in $Models) { if ($m -ne 'qwen') { Invoke-Tune $m } } }
+if ($Phases -contains 'extras' -and $Models -contains 'flint') { Invoke-FlintExtras }
 if ($Phases -contains 'eval') { foreach ($m in $Models) { Invoke-Eval $m } }
 Write-Report

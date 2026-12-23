@@ -1,39 +1,55 @@
 <#
 .SYNOPSIS
-  Build the patched llama-server that Loyal 6GB needs, into build\loyal\ at the workspace root.
+  Make a copy of the llama.cpp release in nvidia\bin that also runs Loyal 6GB, in build\patched\bin
+  at the workspace root: the release's own programs and kernels, with llama.dll rebuilt from the
+  same release plus the part of Loyal's patch that release lacks.
 
 .DESCRIPTION
-  Loyal 6GB stores its ternary (TQ1_0) weights in a rotated basis. Stock llama.cpp has no CUDA kernels
-  for TQ1_0 and does not know its "explicit-post" rotation mode, so the publisher pins a llama.cpp
-  commit and a patch (runtime/ in LoyalAI/loyal-6gb). This script:
-    1. downloads the pinned commit id and the patch from the model repo,
-    2. fetches that commit of ggml-org/llama.cpp into build\loyal\src (shallow),
-    3. applies the patch (skipped if it is already applied),
-    4. builds llama-server with CUDA for this GPU, and copies it with its DLLs to build\loyal\bin.
-  launch-loyal.ps1 looks for build\loyal\bin\llama-server.exe.
+  Loyal 6GB stores its ternary (TQ1_0) weights in a rotated basis with an "explicit-post" sign mode.
+  The publisher pins an older llama.cpp commit (2026-11-30) and a patch (runtime/ in LoyalAI/loyal-6gb).
+  Their patch has two halves:
+    - CUDA kernels for TQ1_0. llama.cpp has had its own since 2026-12-18 (#31512), and this half no
+      longer applies to newer releases. Left out.
+    - the explicit-post sign mode (src/llama-model.*, llama-graph.cpp, llama-context.cpp). Still
+      missing upstream; it only acts on models that ask for it. Applied.
+  All of the second half lives in llama.dll. The release loads its CPU and CUDA code as separate
+  plugins (ggml-cpu-*.dll, ggml-cuda.dll), so llama.dll can be swapped on its own. That keeps the
+  release's kernels: a full MSVC build of the same release ran Qwen4 4-8% slower than the release,
+  which is built with Clang.
+  This script:
+    1. reads the release of nvidia\bin (VERSION.txt, e.g. b13604),
+    2. fetches that tag of ggml-org/llama.cpp into build\patched\src (shallow),
+    3. downloads Loyal's patch and applies its model-side half (skipped if already applied),
+    4. builds llama.dll (no CUDA needed: the backends are plugins),
+    5. copies nvidia\bin to build\patched\bin and puts the new llama.dll in it.
+  launch-loyal.ps1 uses it right away. The other launchers (and serve-models.ps1) switch to it once
+  .\nvidia\check-patched.ps1 has passed and written build\patched\bin\CHECKED.txt (see Find-LlamaExe
+  in common.ps1; $env:LLAMA_CUDA_BIN overrides both). Running this script again removes that file.
+  After updating nvidia\bin to a new release, run this script again.
 
-  Needs (one-time installs, about 5 GB):
-    - Visual Studio 2022 or its Build Tools, with "Desktop development with C++" (has CMake)
-    - the CUDA Toolkit 12.x, installed after Visual Studio so it adds its Visual Studio integration:
-        winget install -e --id Nvidia.CUDA --version 12.9
-  The build takes 10-30 minutes and uses all CPU cores: don't run it while benchmarks run.
+  Needs Visual Studio 2022 or its Build Tools, with "Desktop development with C++" (has CMake).
+  The build takes a few minutes.
 
 .EXAMPLE
   .\nvidia\build-loyal.ps1
-  .\nvidia\build-loyal.ps1 -Clean        # delete build\loyal first
+  .\nvidia\build-loyal.ps1 -Clean          # delete build\patched first
 #>
 param(
-    [switch]$Clean,
-    # GPU architecture for the CUDA kernels. 86 = RTX 30 series (3080 Ti). "native" = the GPU in this computer.
-    [string]$CudaArch = '86'
+    [switch]$Clean
 )
 
 . "$PSScriptRoot\common.ps1"
 
-$root = Join-Path (Split-Path -Parent $PSScriptRoot) 'build\loyal'
+$root = Join-Path (Split-Path -Parent $PSScriptRoot) 'build\patched'
 $src = Join-Path $root 'src'
 $bin = Join-Path $root 'bin'
-$repoUrl = 'https://huggingface.co/LoyalAI/loyal-6gb/resolve/main/runtime'
+$patchUrl = 'https://huggingface.co/LoyalAI/loyal-6gb/resolve/main/runtime/llama-cpp-explicit-post.patch'
+
+foreach ($f in 'llama-server.exe', 'llama.dll', 'ggml-base.dll', 'VERSION.txt') {
+    if (-not (Test-Path -LiteralPath (Join-Path $PrebuiltDir $f))) { throw "No $f in $PrebuiltDir. Run .\nvidia\install-llama.ps1 first." }
+}
+$Ref = Get-BuildRef $PrebuiltDir
+if ($Ref -notmatch '^b\d+$') { throw "Unexpected release tag '$Ref' in $PrebuiltDir\VERSION.txt (expected something like b13604)." }
 
 if ($Clean -and (Test-Path -LiteralPath $root)) { Remove-Item -LiteralPath $root -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $root | Out-Null
@@ -49,17 +65,9 @@ if (-not $cmake) {
              Where-Object FullName -like '*CMake\bin\cmake.exe' | Select-Object -First 1 -ExpandProperty FullName
 }
 if (-not $cmake) { throw 'CMake not found. Add "C++ CMake tools for Windows" in the Visual Studio Installer.' }
-$cudaRoot = $env:CUDA_PATH
-if (-not $cudaRoot) {
-    $cudaRoot = Get-ChildItem 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA' -Directory -ErrorAction SilentlyContinue |
-                Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
-}
-if (-not $cudaRoot -or -not (Test-Path -LiteralPath (Join-Path $cudaRoot 'bin\nvcc.exe'))) {
-    throw "CUDA Toolkit not found. Install it (after Visual Studio), then open a new PowerShell:`n  winget install -e --id Nvidia.CUDA --version 12.9"
-}
+Write-Host "llama.cpp:     $Ref (from $PrebuiltDir)"
 Write-Host "Visual Studio: $vs"
 Write-Host "CMake:         $cmake"
-Write-Host "CUDA Toolkit:  $cudaRoot"
 
 # Runs git and returns its output, or $null when it fails (stderr is not an error here).
 function Get-GitOutput([string[]]$Arguments) {
@@ -70,24 +78,30 @@ function Get-GitOutput([string[]]$Arguments) {
 }
 
 # --- source ---
-$commitFile = Join-Path $root 'llama-cpp-base-commit.txt'
-$patch = Join-Path $root 'llama-cpp-explicit-post.patch'
-Invoke-Native curl.exe @('-L', '--fail', '-sS', '-o', $commitFile, "$repoUrl/llama-cpp-base-commit.txt")
-Invoke-Native curl.exe @('-L', '--fail', '-sS', '-o', $patch, "$repoUrl/llama-cpp-explicit-post.patch")
-$commit = (Get-Content -LiteralPath $commitFile -Raw).Trim()
-if ($commit -notmatch '^[0-9a-f]{40}$') { throw "Unexpected commit id in ${commitFile}: $commit" }
-
 if (-not (Test-Path -LiteralPath (Join-Path $src '.git'))) {
     New-Item -ItemType Directory -Force -Path $src | Out-Null
     Invoke-Native git @('-C', $src, 'init', '-q')
     Invoke-Native git @('-C', $src, 'remote', 'add', 'origin', 'https://github.com/ggml-org/llama.cpp')
 }
+$tagCommit = Get-GitOutput @('-C', $src, 'rev-parse', '-q', '--verify', "refs/tags/$Ref^{commit}")
 $head = Get-GitOutput @('-C', $src, 'rev-parse', '-q', '--verify', 'HEAD')
-if ($head -ne $commit) {
-    Write-Host "Fetching llama.cpp $commit ..."
-    Invoke-Native git @('-C', $src, 'fetch', '-q', '--depth', '1', 'origin', $commit)
-    Invoke-Native git @('-C', $src, 'checkout', '-q', '--force', 'FETCH_HEAD')
+if (-not $tagCommit -or $head -ne $tagCommit) {
+    Write-Host "Fetching llama.cpp $Ref ..."
+    Invoke-Native git @('-C', $src, 'fetch', '-q', '--depth', '1', 'origin', "refs/tags/${Ref}:refs/tags/$Ref")
+    Invoke-Native git @('-C', $src, 'checkout', '-q', '--force', "refs/tags/$Ref")
 }
+
+# Loyal's patch without its ggml/ (CUDA kernel) files.
+$fullPatch = Join-Path $root 'llama-cpp-explicit-post.patch'
+$patch = Join-Path $root 'loyal-model-side.patch'
+Invoke-Native curl.exe @('-L', '--fail', '-sS', '-o', $fullPatch, $patchUrl)
+$parts = [regex]::Split([IO.File]::ReadAllText($fullPatch), '(?m)^(?=diff --git )')
+$kept = @($parts | Where-Object { $_ -like 'diff --git*' -and $_ -notlike 'diff --git a/ggml/*' })
+if ($kept.Count -eq 0) { throw "No model-side changes found in $fullPatch." }
+$odd = @($kept | Where-Object { $_ -notlike 'diff --git a/src/*' -and $_ -notlike 'diff --git a/conversion/*' })
+if ($odd) { throw "The patch now also changes $((($odd | ForEach-Object { ($_ -split ' ')[2] }) -join ', ')); swapping llama.dll alone may not be enough. Check the patch." }
+[IO.File]::WriteAllText($patch, ($kept -join ''), (New-Object Text.UTF8Encoding $false))
+Write-Host "Patch: $($kept.Count) of $(@($parts | Where-Object { $_ -like 'diff --git*' }).Count) files ($((($kept | ForEach-Object { ($_ -split ' ')[2] -replace '^a/', '' }) -join ', ')))"
 # Already applied when the reverse applies cleanly.
 if ($null -ne (Get-GitOutput @('-C', $src, 'apply', '--reverse', '--check', $patch))) {
     Write-Host 'Patch already applied.'
@@ -96,18 +110,24 @@ if ($null -ne (Get-GitOutput @('-C', $src, 'apply', '--reverse', '--check', $pat
     Write-Host 'Patch applied.'
 }
 
-# --- build ---
-$buildDir = Join-Path $src 'build'
-Invoke-Native $cmake @('-S', $src, '-B', $buildDir, '-G', 'Visual Studio 17 2022', '-A', 'x64',
-                       '-DGGML_CUDA=ON', "-DCMAKE_CUDA_ARCHITECTURES=$CudaArch", '-DLLAMA_OPENSSL=OFF',
-                       '-DLLAMA_BUILD_TESTS=OFF', '-DLLAMA_BUILD_EXAMPLES=OFF', "-DCUDAToolkit_ROOT=$cudaRoot")
-Invoke-Native $cmake @('--build', $buildDir, '--config', 'Release', '--target', 'llama-server', '--parallel')
+# --- build llama.dll ---
+# Backends as plugins, as in the release, so llama.dll has no CPU or CUDA code of its own.
+$buildDir = Join-Path $src 'build-llama'
+Invoke-Native $cmake @('-S', $src, '-B', $buildDir, '-G', 'Visual Studio 17 2022', '-A', 'x64', "-DCMAKE_GENERATOR_INSTANCE=$vs",
+                       '-DGGML_BACKEND_DL=ON', '-DGGML_NATIVE=OFF', '-DGGML_CPU=OFF', '-DGGML_CUDA=OFF',
+                       '-DLLAMA_OPENSSL=OFF', '-DLLAMA_BUILD_TESTS=OFF', '-DLLAMA_BUILD_EXAMPLES=OFF')
+Invoke-Native $cmake @('--build', $buildDir, '--config', 'Release', '--target', 'llama', '--parallel')
+$dll = Join-Path $buildDir 'bin\Release\llama.dll'
+if (-not (Test-Path -LiteralPath $dll)) { throw "llama.dll not found in $(Split-Path -Parent $dll)" }
 
-$out = Join-Path $buildDir 'bin\Release'
-if (-not (Test-Path -LiteralPath (Join-Path $out 'llama-server.exe'))) { throw "llama-server.exe not found in $out" }
-New-Item -ItemType Directory -Force -Path $bin | Out-Null
-Copy-Item -Path (Join-Path $out '*') -Include *.exe, *.dll -Destination $bin -Force
-# The CUDA runtime DLLs, so the server runs without the toolkit on PATH.
-Copy-Item -Path (Join-Path $cudaRoot 'bin\*') -Include cudart64_*.dll, cublas64_*.dll, cublasLt64_*.dll -Destination $bin -Force
-Set-Content -LiteralPath (Join-Path $bin 'VERSION.txt') -Value "llama.cpp $commit + LoyalAI explicit-post patch, CUDA arch $CudaArch" -Encoding ascii
+# --- assemble: the release, with the new llama.dll ---
+if (Test-Path -LiteralPath $bin) { Remove-Item -LiteralPath $bin -Recurse -Force }   # also removes CHECKED.txt
+Copy-Item -LiteralPath $PrebuiltDir -Destination $bin -Recurse
+Copy-Item -LiteralPath $dll -Destination (Join-Path $bin 'llama.dll') -Force
+Set-Content -LiteralPath (Join-Path $bin 'VERSION.txt') -Encoding ascii `
+            -Value "$Ref release + llama.dll with Loyal explicit-post (model side), built $(Get-Date -Format s)"
 Write-Host "Built: $(Join-Path $bin 'llama-server.exe')"
+Write-Host 'launch-loyal.ps1 uses this build now. Check it with .\nvidia\check-patched.ps1; when that passes, the other launchers use it too.'
+foreach ($old in (Join-Path $root 'bin-msvc'), (Join-Path $src 'build')) {
+    if (Test-Path -LiteralPath $old) { Write-Host "$old is from an earlier full build and no longer used; delete it to free the space." }
+}

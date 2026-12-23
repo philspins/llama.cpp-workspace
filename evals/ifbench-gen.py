@@ -1,4 +1,4 @@
-"""Generate IFBench responses from the local llama-server. Resumes: keys already in the output are skipped."""
+"""Generate IFBench responses from the local llama-server (Qwen4 thinking-mode sampling). Resumes: keys already in the output are skipped."""
 import json
 import sys
 import time
@@ -22,7 +22,8 @@ for i, row in enumerate(rows):
     if row["key"] in done:
         continue
     body = {"model": "local-qwen", "messages": [{"role": "user", "content": row["prompt"]}],
-            "temperature": 0.0, "max_tokens": 32768}
+            "temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0,
+            "presence_penalty": 0.0, "repeat_penalty": 1.0, "max_tokens": 131072}
     for attempt in range(20):
         try:
             req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
