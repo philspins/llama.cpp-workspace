@@ -1,6 +1,6 @@
 # Shared helpers for the NVIDIA (CUDA) llama.cpp scripts.
 # Dot-source this file:  . "$PSScriptRoot\common.ps1"
-# This folder does not depend on the rest of the repo: you can copy it to any machine on its own.
+# Models come from ..\scripts\download-models.ps1: copy nvidia\ and scripts\ together to another machine.
 
 $ErrorActionPreference = 'Stop'
 
@@ -19,22 +19,60 @@ function Invoke-Native([string]$Exe, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Exe exited with code $LASTEXITCODE" }
 }
 
+# Where build-loyal.ps1 puts its build: nvidia\bin's release plus the model-side part of Loyal's patch.
+$PatchedDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'build\patched\bin'
+
+# First word of a build folder's VERSION.txt (the llama.cpp release, e.g. b13604), or ''.
+function Get-BuildRef([string]$Dir) {
+    $f = Join-Path $Dir 'VERSION.txt'
+    if (Test-Path -LiteralPath $f) { ((Get-Content -LiteralPath $f -Raw).Trim() -split '\s+')[0] } else { '' }
+}
+
 # Finds a llama.cpp program (e.g. 'llama-server'). Search order:
-#   1. $env:LLAMA_CUDA_BIN            (any folder you choose)
-#   2. nvidia\bin                      (prebuilt release, from install-llama.ps1)
-#   3. <repo>\build\ReleaseCUDA\bin    (your own source build, if this folder sits in the repo)
+#   1. $env:LLAMA_CUDA_BIN            (any folder you choose; set it to nvidia\bin to skip 2)
+#   2. build\patched\bin              (from build-loyal.ps1: also runs Loyal 6GB), once check-patched.ps1
+#                                     has passed and written CHECKED.txt there; until then only
+#                                     launch-loyal.ps1 uses it (Get-LoyalExe)
+#   3. nvidia\bin                      (prebuilt release, from install-llama.ps1)
+#   4. <repo>\build\ReleaseCUDA\bin    (your own source build, if this folder sits in the repo)
 function Find-LlamaExe([string]$Name) {
     $dirs = @(
         $env:LLAMA_CUDA_BIN,
+        $(if (Test-Path -LiteralPath (Join-Path $PatchedDir 'CHECKED.txt')) { $PatchedDir }),
         $PrebuiltDir,
         (Join-Path (Split-Path -Parent $PSScriptRoot) 'build\ReleaseCUDA\bin')
     )
     foreach ($d in $dirs) {
         if (-not $d) { continue }
         $exe = Join-Path $d "$Name.exe"
-        if (Test-Path -LiteralPath $exe) { return $exe }
+        if (Test-Path -LiteralPath $exe) {
+            if ($d -eq $PatchedDir -and -not $env:LLAMA_CUDA_BIN) {
+                $patchedRef = Get-BuildRef $PatchedDir
+                $prebuiltRef = Get-BuildRef $PrebuiltDir
+                if ($prebuiltRef -and $patchedRef -ne $prebuiltRef) {
+                    Write-Warning "build\patched is llama.cpp $patchedRef but nvidia\bin is $prebuiltRef. Run .\nvidia\build-loyal.ps1 again to rebuild it at $prebuiltRef."
+                }
+            }
+            return $exe
+        }
     }
     throw "$Name.exe not found. Run .\nvidia\install-llama.ps1, or set `$env:LLAMA_CUDA_BIN. Checked: $(($dirs | Where-Object { $_ }) -join '; ')"
+}
+
+# llama-server for Loyal: Find-LlamaExe's choice when it has Loyal's patch, else build\patched\bin
+# (checked or not), else $null.
+function Get-LoyalExe {
+    $exe = Find-LlamaExe 'llama-server'
+    if (Test-LoyalBuild $exe) { return $exe }
+    $patched = Join-Path $PatchedDir 'llama-server.exe'
+    if ((Test-Path -LiteralPath $patched) -and (Test-LoyalBuild $patched)) { return $patched }
+    $null
+}
+
+# True when $Exe comes from a build with Loyal's explicit-post patch (build-loyal.ps1 notes it in VERSION.txt).
+function Test-LoyalBuild([string]$Exe) {
+    $f = Join-Path (Split-Path -Parent $Exe) 'VERSION.txt'
+    (Test-Path -LiteralPath $f) -and ((Get-Content -LiteralPath $f -Raw) -match 'explicit-post')
 }
 
 # Prints the GPU name, driver version and free VRAM (nvidia-smi comes with the driver).

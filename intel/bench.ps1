@@ -170,7 +170,7 @@ if ($Mode -eq 'server') {
 $model = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00001-of-00002.gguf'
 $part2 = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00002-of-00002.gguf'
 foreach ($f in $model, $part2) {
-    if (-not (Test-Path -LiteralPath $f)) { throw "Missing $f - run .\intel\download-models.ps1 -Only uncensored" }
+    if (-not (Test-Path -LiteralPath $f)) { throw "Missing $f - run .\scripts\download-models.ps1 -Only uncensored" }
 }
 $exe = Join-Path (Get-BuildDir $Backend) 'bin\llama-bench.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "$exe not found (run .\intel\build.ps1 -Backend $Backend)" }

@@ -156,3 +156,12 @@ AGENTS.local.md
 
 # Workspace editor settings (not part of the upstream tree)
 /.vscode/
+
+# API keys for the benchmark tools (never commit)
+/.env
+
+# Benchmark tool clones, venvs and raw outputs
+/evals/work/
+
+# Workspace builds (nvidia\build-loyal.ps1)
+/build/

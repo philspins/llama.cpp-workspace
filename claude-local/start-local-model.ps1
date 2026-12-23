@@ -9,7 +9,7 @@
 
 .PARAMETER Engram
   qwen4 only. Embedding ("engram") table precision: iq4nl (default, part 2 of the download) or q8
-  (standalone Q8_0 table; get it with intel\download-models.ps1 -Only engram-q8). Read lazily from
+  (standalone Q8_0 table; get it with scripts\download-models.ps1 -Only engram-q8). Read lazily from
   disk either way, so q8 needs no extra GPU memory or RAM budget.
 
 .EXAMPLE

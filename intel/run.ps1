@@ -30,7 +30,7 @@ $modelPath = switch ($Model) {
     'small' { Join-Path $ModelsDir 'Qwen3.5-2B-Q4_0.gguf' }
     default { $Model }
 }
-if (-not (Test-Path -LiteralPath $modelPath)) { throw "Model not found: $modelPath (run .\intel\download-models.ps1)" }
+if (-not (Test-Path -LiteralPath $modelPath)) { throw "Model not found: $modelPath (run .\scripts\download-models.ps1 -Only dense,small)" }
 
 $binDir = Join-Path (Get-BuildDir $Backend) 'bin'
 $exeName = @{ server = 'llama-server.exe'; cli = 'llama-cli.exe'; bench = 'llama-bench.exe' }[$Mode]
