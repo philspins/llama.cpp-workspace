@@ -57,8 +57,9 @@ param(
     # Prompt-processing micro-batch (-ub). 0 = llama.cpp default (512). Bigger reads prompts faster but
     # needs a bigger compute buffer in VRAM. .\nvidia\bench.ps1 measures it.
     [int]$UBatch = 2048,
-    # KV cache type. f16 is slightly faster and more precise but uses twice the VRAM per token of context.
-    [ValidateSet('q8_0', 'f16')][string]$CacheType = 'q8_0',
+    # KV cache type. f16 uses twice the VRAM of q8_0 per token of context, q4_0 about half. With -MoeCacheFit, q4_0
+    # leaves more VRAM for the expert cache: 4-10% faster decode, same score in evals\longctx-eval.py up to 145K tokens.
+    [ValidateSet('q4_0', 'q8_0', 'f16')][string]$CacheType = 'q8_0',
     # Host to listen on. 0.0.0.0 = all addresses, so other machines on the LAN can reach the server.
     [string]$ListenHost = '0.0.0.0',
     # Embedding (engram) table: q8 = standalone Q8_0 table (default), iq4nl = the one in part 2.
