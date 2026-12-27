@@ -18,7 +18,8 @@ out, including dead ends, is in [WORKLOG.md](WORKLOG.md).
 | Qwen3.5-2B (Q4_0) | ✅ **recommended** | ❌ fails (Gated-DeltaNet conv op) | ❌ fails (device lost) |
 | Llama-3.2-1B (Q4_0), reference | ✅ | ✅ | ✅ (slowest) |
 
-**Use the GPU via SYCL.** The NPU (~13 TOPS) has roughly a sixth of the GPU's compute
+**Use the GPU via SYCL**, except for Qwen4-35B-A3B: that one is much faster with Vulkan, the default of
+`launch-qwen.ps1` ([section 7b](#7b-tune-the-qwen4-server-settings-igpu)). The NPU (~13 TOPS) has roughly a sixth of the GPU's compute
 (~77 TOPS), shares the same memory bandwidth, and only works through OpenVINO. As of upstream
 llama.cpp `2ed8d09` (2026-12-06), OpenVINO cannot run the Qwen3.5/3.8 hybrid architecture.
 Measured numbers are in [section 8](#8-benchmarks).
@@ -124,7 +125,7 @@ The workspace is upstream llama.cpp plus these files:
 |---|---|
 | `intel/SETUP-INTEL.md` | this guide |
 | `intel/init-llama.ps1` | one-command start of the 27B server on the GPU (port 9000) |
-| `intel/launch-qwen.ps1` | server for Qwen4-35B-A3B-Unbound on the GPU (port 8080) |
+| `intel/launch-qwen.ps1` | server for Qwen4-35B-A3B-Unbound on the GPU (port 8080), `-Backend vulkan\|sycl` |
 | `intel/common.ps1` | finds VS / oneAPI / OpenVINO and loads their environments into PowerShell |
 | `intel/build.ps1` | builds a backend: `-Backend sycl\|openvino\|vulkan\|cpu` |
 | `scripts/download-models.ps1` | downloads the GGUF models to `C:\models` (shared with `nvidia/`; model list in `scripts/models.ps1`) |
@@ -160,11 +161,15 @@ If script execution is blocked, run `Set-ExecutionPolicy -Scope CurrentUser Remo
 # Arc GPU via SYCL (main backend). ~15-25 min: kernels are compiled ahead-of-time for Arrow Lake-H.
 .\intel\build.ps1 -Backend sycl
 
+# Vulkan backend, for Qwen4 (launch-qwen.ps1 uses it by default). Needs the Vulkan SDK:
+#   winget install KhronosGroup.VulkanSDK   (then open a new PowerShell window)
+.\intel\build.ps1 -Backend vulkan
+
 # Optional: OpenVINO backend (GPU / NPU / CPU). ~5 min. Use a NEW PowerShell window (see note).
 .\intel\build.ps1 -Backend openvino
 ```
 
-Outputs: `build\ReleaseSYCL\bin\` and `build\ReleaseOV\bin\`.
+Outputs: `build\ReleaseSYCL\bin\`, `build\ReleaseVulkan\bin\` and `build\ReleaseOV\bin\`.
 
 Notes:
 
@@ -197,6 +202,7 @@ Check that the GPU is visible to SYCL:
 | Qwen3.5-2B (`-Only small`) | `Qwen3.5-2B-Q4_0.gguf` | 1.1 GiB | `unsloth/Qwen3.5-2B-GGUF` |
 | Qwen4-35B-A3B-Unbound (optional, `-Only moe`, older name `uncensored`) | `Qwen4-35B-A3B-Unbound-RCO-IQ3_S-0000{1,2}-of-00002.gguf` | 26.2 GiB (2 parts) | `nokeepai/Qwen4-35B-A3B-Unbound-GGUF` |
 | Q8_0 engram table for it (optional, `-Only engram-q8`) | `Qwen4-35B-A3B-Unbound-engram-Q8_0.gguf_file` | 20.3 GiB | same repo, `engram/` |
+| Flint v1.1 (optional, `-Only flint-iq3` or `-Only flint-q2`) | `flint-v1.1-UD-IQ3_XXS.gguf` / `flint-v1.1-UD-Q2_K_XL.gguf` | 13.6 / 12.7 GiB | `unsloth/flint-v1.1-GGUF` |
 
 Files that are already complete are skipped, and each file this run downloads is checked against
 the publisher's SHA-256 (`-Verify` checks the complete ones too). The same script and model list
@@ -211,7 +217,7 @@ Run the uncensored model with `.\intel\launch-qwen.ps1`: its 10.7 GiB per-layer
 embedding table stays on the CPU and is read from disk on demand, and the other ~15.5 GiB goes on the
 GPU. llama-server then uses ~18 GiB of RAM, so close Visual Studio, Unity and heavy browsers first.
 It uses `--load-mode dio`, because with mmap Windows keeps those weights in RAM twice during load and
-a 32 GB machine freezes. It also needs the local SYCL `CONV_2D_DW` patch described in
+a 32 GB machine freezes. With `-Backend sycl` it also needs the local SYCL `CONV_2D_DW` patch described in
 [WORKLOG.md](WORKLOG.md) (2026-12-15). Load it by passing the `-00001-of-00002` file;
 llama.cpp picks up part 2 from the same folder.
 
@@ -261,6 +267,25 @@ curl.exe http://localhost:9000/v1/chat/completions -H "Content-Type: application
 
 ### 7b. Tune the Qwen4 server settings (iGPU)
 
+The defaults of `launch-qwen.ps1` are the fastest settings measured here (2026-12-26): Vulkan, f16 KV cache, 32K context,
+one slot, and speculative decoding with `ngram-mod` plus the model's own MTP layer (`-Spec both`). In tokens/s:
+
+| | Reading, empty / 16K deep | Writing, empty / 16K deep |
+|---|---|---|
+| Vulkan, f16 cache | 322 / 231 | 15.4 / 13.6 |
+| Vulkan, q8_0 cache | 335 / 71 | 14.9 / 12.5 |
+| SYCL, q8_0 cache | 163 / 147 | 4.2 / 3.8 |
+
+`-Spec both` then writes new code about 1.5x faster (14.8 -> 21.9) and repeated text such as file edits up to about 4x
+faster, and reads about 13% slower. The MTP layer takes ~760 MiB of GPU memory. With a full 32K context the peak was 18176 of
+18343 MiB, so close browsers and other apps that use the GPU, or use `-Spec ngram`. For a 48K context use `-Spec none -Ctx 49152`.
+`-Backend sycl` runs without speculative decoding by default, because the MTP layer does not fit there.
+
+**Set the Windows power mode to "Best power efficiency"** (Settings > System > Power). "Best performance" made this model
+read 13-34% slower and write 9-21% slower. All tests are in [WORKLOG.md](WORKLOG.md) (2026-12-26).
+
+To measure again after a driver, model or llama.cpp update:
+
 Close other heavy apps first (free RAM matters: the iGPU's memory *is* system RAM) and stop any
 `llama-server`. Results go to `intel\bench-results\` (git-ignored). Both scripts stop a test if free RAM
 falls below `-MinFreeRamMiB` (default 1500), because running out of RAM froze this PC before.
@@ -269,14 +294,25 @@ falls below `-MinFreeRamMiB` (default 1500), because running out of RAM froze th
 .\intel\bench.ps1 -DryRun                    # show the llama-bench commands, run nothing
 .\intel\bench.ps1                            # sweep -CpuMoeLayers, -UBatch, -Threads, -CacheType; prints the winner
 .\intel\find-max-ctx.ps1 -CpuMoeLayers <n> -UBatch <n> -Threads <n>   # largest -Ctx that fits with those
-.\intel\launch-qwen.ps1 -Ctx <n> -Parallel 1 -CpuMoeLayers <n> -UBatch <n> -Threads <n>
+.\intel\launch-qwen.ps1 -Ctx <n> -CpuMoeLayers <n> -UBatch <n> -Threads <n>
+.\intel\bench.ps1 -Backend sycl -Stages kv    # the same model on the SYCL build
 .\intel\bench.ps1 -Mode server               # confirm with the running server (prompt speed, cache reuse)
 ```
 
 These mirror `nvidia\bench.ps1` and `nvidia\find-max-ctx.ps1`, with GPU memory read from the Windows
 "GPU Adapter Memory / Shared Usage" counter instead of `nvidia-smi`, and the limit set by
-`-GpuLimitMiB` (16384) rather than a VRAM size. The sweep's KV-memory projection is an estimate;
+`-GpuLimitMiB` (18343 with Vulkan, 16384 with SYCL) rather than a VRAM size. `bench.ps1` can't measure
+speculative decoding except with `-Mode server`; `find-max-ctx.ps1` includes it (`-Spec`). The sweep's KV-memory projection is an estimate;
 `find-max-ctx.ps1` measures the real server.
+
+### 7c. Prompt cache and long-context check
+
+Reading Claude Code's ~20K-token prompt takes over a minute and a half on this iGPU, for every new session. Start
+Qwen4 with `-PromptCache claude-code` and set it up once with `scripts\prompt-cache.ps1 learn` to skip the part
+all sessions share (steps in [../claude-local/README.md](../claude-local/README.md)).
+
+To see whether a setting loses details in long prompts, run `python evals\longctx-eval.py --tokens 8000` against
+the running server. Each length is read twice, so 8000 takes about two minutes with Qwen4.
 
 ## 8. Benchmarks
 

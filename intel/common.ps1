@@ -115,5 +115,19 @@ function Get-GpuMemMiB {
         [int]($v.Sum / 1MB)
     } catch { 0 }
 }
+# GPU memory in MiB that the scripts let a backend use. Vulkan reports this total for the Arc 140T with 32 GB RAM.
+function Get-GpuLimitMiB([string]$Backend) { if ($Backend -eq 'vulkan') { 18343 } else { 16384 } }
 function Get-FreeRamMiB { [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB) }
 function Get-TotalRamMiB { [int]((Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize / 1KB) }
+
+# Loads a saved prompt (scripts\prompt-cache.ps1) from a second process once the server on $Port is up.
+function Start-PromptCacheRestore([string]$Name, [int]$Port) {
+    $root = Split-Path -Parent $PSScriptRoot
+    if (-not (Test-Path -LiteralPath (Join-Path $root "prompt-cache\$Name.json"))) {
+        Write-Host "Prompt cache '$Name' is empty. Fill it with .\scripts\prompt-cache.ps1 learn (or save) -Name $Name."
+        return
+    }
+    $script = Join-Path $root 'scripts\prompt-cache.ps1'
+    Start-Process powershell.exe -NoNewWindow -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$script`"",
+        'restore', '-Name', $Name, '-Server', "http://127.0.0.1:$Port", '-WaitSec', '600'
+}

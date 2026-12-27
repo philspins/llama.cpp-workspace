@@ -40,6 +40,12 @@ $Models = @(
         @{ Path = 'flint-v1.1-UD-Q4_K_XL.gguf'; Size = 25105479424; Sha256 = '22053cd4ac82aeb5b2cef4254e0d729635e0e9741796633788fbb9a06e577d59' }) },
     @{ Tags = @('flint-q3'); Repo = 'unsloth/flint-v1.1-GGUF'; Files = @(
         @{ Path = 'flint-v1.1-UD-Q3_K_XL.gguf'; Size = 18544260864; Sha256 = '33a03fc567d6eacfa94445c7f2b6cdd6f08c982e5a653b494b9f72b0647381a3' }) },
+    # Smaller Flint quants that fit the Arc 140T's ~16 GB whole: UD-IQ3_XXS (13.6 GiB) and UD-Q2_K_XL
+    # (12.7 GiB). Both lose clearly more quality than 'flint'. Run with intel\run.ps1 -Model <file>.
+    @{ Tags = @('flint-iq3'); Repo = 'unsloth/flint-v1.1-GGUF'; Files = @(
+        @{ Path = 'flint-v1.1-UD-IQ3_XXS.gguf'; Size = 14584710912; Sha256 = 'ed3bd0d02b69dcb4a9bef0b5dc523ce29287c3ecf3797b2186761e576c34915d' }) },
+    @{ Tags = @('flint-q2'); Repo = 'unsloth/flint-v1.1-GGUF'; Files = @(
+        @{ Path = 'flint-v1.1-UD-Q2_K_XL.gguf'; Size = 13611491072; Sha256 = 'fc6c6d8f852b73fd56d5c602e1928ac943cb9862d4ca9466489fdbfe367f6f33' }) },
     # AtomicChat's refusal-removal adapter for Flint v1.1 (120 MiB), the revision kingjones777
     # measured (no loops on 30 ordinary prompts). Applied at load by launch-flint.ps1.
     @{ Tags = @('flint-lora'); Repo = 'AtomicChat/Flint-v1.1-Uncensored-GGUF'; Files = @(

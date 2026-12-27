@@ -92,6 +92,9 @@ param(
     # Print the llama-server arguments (one per line) instead of starting it. nvidia\serve-models.ps1
     # uses this to build its model presets.
     [switch]$PrintArgs,
+    # Prompt cache name, e.g. claude-code: lets scripts\prompt-cache.ps1 save prompts to files (in
+    # prompt-cache\) and loads the one with this name when the server is up. '' = off.
+    [ValidatePattern('^([A-Za-z0-9][A-Za-z0-9._-]*)?$')][string]$PromptCache = '',
     # Any other llama-server arguments.
     [string[]]$Extra = @()
 )
@@ -164,9 +167,15 @@ if ($MoeCacheMiB -gt 0) {
 if ($Parallel -gt 0) { $serverArgs += '-np', $Parallel }
 if ($Threads -gt 0 -and (Test-Given 'Threads')) { $serverArgs += '-t', $Threads }
 if ($UBatch -gt 0 -and (Test-Given 'UBatch')) { $serverArgs += '-ub', $UBatch, '-b', [Math]::Max(2048, $UBatch) }
+if ($PromptCache) {
+    $cacheDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'prompt-cache'
+    New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+    $serverArgs += '--slot-save-path', $cacheDir
+}
 $serverArgs += $Extra
 
 if ($PrintArgs) { $serverArgs | ForEach-Object { "$_" }; return }
 Write-Host "Command: $exe $($serverArgs -join ' ')"
+if ($PromptCache) { Start-PromptCacheRestore $PromptCache $Port }
 & $exe @serverArgs
 if ($LASTEXITCODE -ne 0) { throw "llama-server exited with code $LASTEXITCODE" }

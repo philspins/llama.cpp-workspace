@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Benchmark the Qwen4-35B-A3B SYCL setup on the Arc 140T iGPU to tune .\intel\launch-qwen.ps1.
+  Benchmark the Qwen4-35B-A3B setup (Vulkan, or SYCL with -Backend sycl) on the Arc 140T iGPU to tune .\intel\launch-qwen.ps1.
 
 .DESCRIPTION
   -Mode sweep (default). Stop llama-server first: this needs the GPU and the RAM to itself.
@@ -18,6 +18,7 @@
     next stage. At the end it prints the launcher arguments for the winner.
     llama-bench has no --ple, so it reads the IQ4_NL engram table in part 2 even if you serve with
     -Engram q8. That table is read from disk on the CPU either way, so the speeds still apply.
+    It has no speculative decoding either (launch-qwen.ps1 -Spec): use -Mode server to measure that.
 
   -Mode server. Measures the server you are running, with your real launcher settings:
     1. a cold chat request with a -ServerPrompt token user message (prompt reading speed),
@@ -31,7 +32,7 @@
   Memory on this machine: the iGPU has no VRAM of its own. "GPU memory" is system RAM that Windows lends
   to it (the 'Shared Usage' GPU counter), so the model, the KV cache and Windows itself all compete for
   the same 32 GB. Two limits matter:
-    -GpuLimitMiB   what the GPU can address (about 16.4 GiB here; launch-qwen.ps1 documents it)
+    -GpuLimitMiB   what the GPU can address (18343 MiB with Vulkan, 16384 with SYCL)
     -MinFreeRamMiB a safety stop. Running out of RAM froze this PC before, so if free RAM drops below
                    this while a test runs, the test is killed and recorded as 'aborted: low RAM'.
 
@@ -41,12 +42,13 @@
   .\intel\bench.ps1 -Depth 0,16384,32768 -Reps 3       # slower, closer to long sessions
   .\intel\bench.ps1 -DryRun                            # print the llama-bench commands only
   .\intel\bench.ps1 -Stages ubatch,threads -BaseCpuMoeLayers 2   # keep the experts setting you already know
+  .\intel\bench.ps1 -Stages kv -Backend sycl            # the same model on the SYCL build
   .\intel\bench.ps1 -Mode server -Label 'ncmoe2 ctx64k'
 #>
 param(
     [ValidateSet('sweep', 'server')][string]$Mode = 'sweep',
     # Which build of llama.cpp to benchmark (build with .\intel\build.ps1 -Backend <name>).
-    [ValidateSet('sycl', 'vulkan')][string]$Backend = 'sycl',
+    [ValidateSet('vulkan', 'sycl')][string]$Backend = 'vulkan',
 
     # --- sweep ---
     [ValidateSet('ncmoe', 'ubatch', 'threads', 'kv')][string[]]$Stages = @('ncmoe', 'ubatch', 'threads', 'kv'),
@@ -59,7 +61,7 @@ param(
     [int]$BaseCpuMoeLayers = 0,
     [int]$BaseUBatch = 512,
     [int]$BaseThreads = 0,
-    [ValidateSet('q8_0', 'f16')][string]$BaseCacheType = 'q8_0',
+    [ValidateSet('q8_0', 'f16')][string]$BaseCacheType = 'f16',
     # Context already filled when each test runs. Deeper is slower to run but closer to real sessions.
     [int[]]$Depth = @(0, 16384),
     [int]$Prompt = 1024,     # tokens per prompt-processing test
@@ -68,8 +70,8 @@ param(
     # Context size you serve with (launch-qwen.ps1 -Ctx). llama-bench only allocates what its tests need,
     # so the KV cache for the rest is added to each configuration's measured GPU memory; a configuration
     # is only picked if that projection stays under -GpuLimitMiB minus -HeadroomMiB.
-    [int]$ServerCtx = 65536,
-    [int]$GpuLimitMiB = 16384,
+    [int]$ServerCtx = 32768,
+    [int]$GpuLimitMiB = 0,   # 0 = the limit of the -Backend
     [int]$HeadroomMiB = 512,
     [int]$MinFreeRamMiB = 1500,
     [switch]$DryRun,
@@ -87,6 +89,7 @@ param(
 )
 
 . "$PSScriptRoot\common.ps1"
+if ($GpuLimitMiB -le 0) { $GpuLimitMiB = Get-GpuLimitMiB $Backend }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -286,10 +289,10 @@ foreach ($stage in $Stages) {
 }
 if ($DryRun) { return }
 
-$launch = "-CpuMoeLayers $($base.ncmoe) -UBatch $($base.ub) -CacheType $($base.kv)"
+$launch = "-Backend $Backend -CpuMoeLayers $($base.ncmoe) -UBatch $($base.ub) -CacheType $($base.kv)"
 if ($base.t -gt 0) { $launch += " -Threads $($base.t)" }
 Write-Host ''
 Write-Host "Results: $csv"
 Write-Host "Fastest settings that fit -Ctx $ServerCtx, for .\intel\launch-qwen.ps1: -Ctx $ServerCtx $launch"
-Write-Host 'The memory projection is an estimate. Confirm the context size with .\intel\find-max-ctx.ps1, then use'
+Write-Host 'The memory projection is an estimate. Confirm the context size with .\intel\find-max-ctx.ps1 (same settings), then use'
 Write-Host 'the real server for a while and run .\intel\bench.ps1 -Mode server.'

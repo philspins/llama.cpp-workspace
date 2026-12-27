@@ -14,6 +14,7 @@
 
 .EXAMPLE
   .\start-local-model.ps1                 # qwen4, 32K context
+  .\start-local-model.ps1 -Backend sycl    # qwen4 on the SYCL build (slower)
   .\start-local-model.ps1 -Model qwen2b
   .\start-local-model.ps1 -Ctx 65536
   .\start-local-model.ps1 -Ctx 65536 -Engram q8
@@ -22,10 +23,16 @@ param(
     [ValidateSet('qwen4', 'qwen27b', 'qwen2b')][string]$Model = 'qwen4',
     [int]$Ctx = 32768,
     [ValidateSet('iq4nl', 'q8')][string]$Engram = 'iq4nl',
+    # qwen4 only: which llama.cpp build to run, see ..\intel\launch-qwen.ps1.
+    [ValidateSet('vulkan', 'sycl')][string]$Backend = 'vulkan',
+    # qwen4 only: prompt cache name, see ..\scripts\prompt-cache.ps1.
+    [string]$PromptCache = '',
     [switch]$Force   # skip the free-RAM check
 )
 $ErrorActionPreference = 'Stop'
 if ($Engram -ne 'iq4nl' -and $Model -ne 'qwen4') { throw "-Engram only applies to -Model qwen4" }
+if ($PSBoundParameters.ContainsKey('Backend') -and $Model -ne 'qwen4') { throw "-Backend only applies to -Model qwen4" }
+if ($PromptCache -and $Model -ne 'qwen4') { throw "-PromptCache only applies to -Model qwen4" }
 $workspace = Split-Path -Parent $PSScriptRoot   # root of this repo (this script lives in claude-local\)
 
 # Free RAM needed before starting: model + KV/compute buffers + ~2 GiB margin for Windows.
@@ -41,7 +48,7 @@ if (Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyCont
 
 # -np 1: one slot, so Claude Code's background requests can't evict the main conversation's cache.
 switch ($Model) {
-    'qwen4'   { & "$workspace\intel\launch-qwen.ps1" -Ctx $Ctx -Port 8080 -Parallel 1 -Engram $Engram }
+    'qwen4'   { & "$workspace\intel\launch-qwen.ps1" -Ctx $Ctx -Port 8080 -Parallel 1 -Engram $Engram -PromptCache $PromptCache -Backend $Backend }
     'qwen27b' { & "$workspace\intel\run.ps1" -Mode server -Model big   -Ctx $Ctx -Port 8080 }   # run.ps1 already uses -np 1
     'qwen2b'  { & "$workspace\intel\run.ps1" -Mode server -Model small -Ctx $Ctx -Port 8080 }
 }

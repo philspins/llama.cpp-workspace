@@ -128,18 +128,45 @@ connectors appeared from the second request on. (`ENABLE_CLAUDEAI_MCP_SERVERS=fa
 block did NOT work for that; the `disableClaudeAiConnectors` setting does.) With both off, a
 follow-up step re-used 100% of the cache: 1,165 new tokens in 8 s instead of 24K tokens in 123 s.
 The first request of each new session still reads the full ~20K-token prompt (~1.7 min).
+`-PromptCache` (next section) avoids most of that.
 To debug cache misses, start the server with `$env:LLAMA_SERVER_SLOTS_DEBUG='1'`; it logs the text
 around the first difference between consecutive prompts.
+
+## Faster session starts: the prompt cache
+
+Every new session begins with the same tool list and system prompt, but the end of the system prompt
+differs (folder, git status). Qwen4 can only resume from a checkpoint and there is none before that
+difference, so the server reads all of it again. `scripts\prompt-cache.ps1` puts a checkpoint at the end of
+the shared part and keeps the state in a file, which also survives a server restart:
+
+```powershell
+.\claude-local\start-local-model.ps1 -PromptCache claude-code   # Intel (or intel\launch-qwen.ps1)
+.\nvidia\launch-qwen.ps1 -PromptCache claude-code               # NVIDIA
+# once: start a session, wait for its first answer, then
+.\scripts\prompt-cache.ps1 learn
+# start a session in a different repo, wait for its first answer, then
+.\scripts\prompt-cache.ps1 learn
+```
+
+From then on the launcher loads it at every start. Run `learn` again after a Claude Code update or when you
+add or remove tools (MCP servers); `-Reset` starts over. `save -Name x` and `restore -Name x` do the same for a
+whole conversation, for example around a restart. The files are in `prompt-cache\` (not in git) and contain the
+text of your prompts: `save` one only if you are fine with the conversation staying on disk.
+
+Tested with Qwen3.5-2B (the same kind of hybrid model) on the Arc 140T, Vulkan build b13718, with made-up
+sessions: a new session went from 7,635 tokens read in ~18.5 s to 1,527 in ~7 s, also after a restart, and a
+restored prompt gave the same answer as a fresh one. With Qwen4 and the launcher's defaults, a new session after a restart
+read 856 tokens in 5.6 s instead of 4,525 in 21.7 s, also with the same answer. **Not measured yet with real Claude Code sessions.**
 
 ## Things to know
 
 - **The server must be running.** Sessions here don't fall back to Anthropic; they fail to connect.
 - **Open this folder itself.** Opening a parent folder doesn't apply these settings.
 - **Memory (32 GB laptop, iGPU shares RAM):** Qwen4-35B needs ~18 GiB. With Visual Studio or a
-  heavy browser open it can run out and freeze Windows. `start-local-model.ps1` refuses to start
+  heavy browser open it can run out and freeze Windows. Browsers also use GPU memory, which Qwen4 nearly fills. `start-local-model.ps1` refuses to start
   when free RAM is too low (`-Force` overrides).
 - **Speed:** Claude Code sends a large system prompt + tool list with each new conversation, which
-  the local model has to read before replying (Qwen4 reads ~165 tokens/s and writes ~3.5 tokens/s).
+  the local model has to read before replying (on the laptop, Qwen4 reads 200-300 tokens/s and writes 15-20 tokens/s).
   Later turns reuse the server's prompt cache. Expect minutes per step, not seconds.
 - **Quality:** small local models are much weaker than Claude at multi-step agentic work.
 - **Reasoning effort.** Claude Code sends an effort level (`medium` by default) with each request. The Qwen4

@@ -165,3 +165,6 @@ AGENTS.local.md
 
 # Workspace builds (nvidia\build-loyal.ps1)
 /build/
+
+# Saved prompts, they hold conversation text (scripts\prompt-cache.ps1)
+/prompt-cache/

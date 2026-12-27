@@ -1,15 +1,16 @@
 <#
 .SYNOPSIS
-  Serve Qwen4-35B-A3B-Unbound (RCO-IQ3_S, 26.2 GiB in 2 parts) on the Arc 140T GPU via SYCL.
+  Serve Qwen4-35B-A3B-Unbound (RCO-IQ3_S, 26.2 GiB in 2 parts) on the Arc 140T GPU via Vulkan or SYCL.
   Download it first:  .\scripts\download-models.ps1 -Only uncensored
 
   Memory plan (measured from the GGUF tensor index):
     per_layer_token_embd  10.73 GiB -> stays on CPU, rows read from disk on demand (-ot ... + --lazy-mode on)
     MoE experts           12.64 GiB -> GPU
     everything else        2.82 GiB -> GPU
-  ~15.5 GiB of weights on a GPU that can address ~16.4 GiB, plus KV cache and compute buffers.
-  If loading fails with a GPU out-of-memory error, use -CpuMoeLayers N to keep the experts of the
-  first N layers off the GPU (~0.3 GiB per layer), e.g. -CpuMoeLayers 4. On this iGPU "GPU memory"
+  ~15.5 GiB of weights on a GPU that can address ~17.9 GiB with Vulkan, plus KV cache, MTP layer and compute buffers.
+  The defaults leave under 0.2 GiB of that free with a full context, so close browsers and other GPU apps.
+  If loading fails with a GPU out-of-memory error, use -Spec ngram (frees ~0.75 GiB), or -CpuMoeLayers N to keep the
+  experts of the first N layers off the GPU (~0.3 GiB per layer), e.g. -CpuMoeLayers 4. On this iGPU "GPU memory"
   IS system RAM, so that relieves the GPU limit but does not lower total RAM use.
 
   System RAM: the default -LoadMode dio reads the GPU-bound weights with Windows direct I/O
@@ -24,21 +25,32 @@
   in the same folder. The table is CPU-side and read lazily from disk either way, so Q8_0 needs no
   extra GPU memory; it trades disk space (and some file cache) for less quantization error.
 
+  The defaults are the fastest settings measured on this machine (2026-12-26, see WORKLOG.md). In tokens/s, empty / 16K deep:
+    vulkan, f16 cache   reads 322 / 231, writes 15.4 / 13.6
+    vulkan, q8_0 cache  reads 335 /  71, writes 14.9 / 12.5
+    sycl, q8_0 cache    reads 163 / 147, writes  4.2 /  3.8
+  -Spec both then writes new code ~1.5x and repeated text (file edits) up to ~4x faster, and reads ~13% slower.
+  Set the Windows power mode to 'Best power efficiency': 'Best performance' made this model slower.
+
 .EXAMPLE
-  .\intel\launch-qwen.ps1
+  .\intel\launch-qwen.ps1                     # build it first: .\intel\build.ps1 -Backend vulkan
+  .\intel\launch-qwen.ps1 -PromptCache claude-code   # faster session starts, see scripts\prompt-cache.ps1
+  .\intel\launch-qwen.ps1 -Spec none -Ctx 49152      # longer context, slower writing
   .\intel\launch-qwen.ps1 -Engram q8          # higher-precision Q8_0 embedding table
   .\intel\launch-qwen.ps1 -CpuMoeLayers 4 -Ctx 8192
   .\intel\launch-qwen.ps1 -LoadMode mmap      # the original behaviour
-  .\intel\launch-qwen.ps1 -Parallel 1 -UBatch 512 -Threads 8   # settings from .\intel\bench.ps1
+  .\intel\launch-qwen.ps1 -UBatch 512 -Threads 8    # settings from .\intel\bench.ps1
 #>
 param(
-    [int]$Ctx = 16384,
+    # Which build of llama.cpp to run (build with .\intel\build.ps1 -Backend <name>).
+    [ValidateSet('vulkan', 'sycl')][string]$Backend = 'vulkan',
+    [int]$Ctx = 32768,
     [int]$Port = 8080,
     [int]$CpuMoeLayers = 0,
     [ValidateSet('dio', 'none', 'mmap')][string]$LoadMode = 'dio',
-    # Server slots (-np). 0 = llama-server default (4). Use 1 for a single client such as Claude Code,
-    # so background requests can't evict the main conversation from the prompt cache.
-    [int]$Parallel = 0,
+    # Server slots (-np). 1 suits a single client such as Claude Code: background requests can't evict
+    # the main conversation from the prompt cache. 0 = llama-server default (4).
+    [int]$Parallel = 1,
     # Embedding (engram) table: iq4nl = the one in part 2 (default), q8 = standalone Q8_0 table.
     [ValidateSet('iq4nl', 'q8')][string]$Engram = 'iq4nl',
     # CPU threads for the CPU-side work (experts kept off the GPU, the embedding table). 0 = llama.cpp default.
@@ -46,10 +58,19 @@ param(
     # Prompt-processing micro-batch (-ub). 0 = llama.cpp default (512). Bigger reads prompts faster but
     # needs a bigger compute buffer (shared memory on this iGPU). .\intel\bench.ps1 measures it.
     [int]$UBatch = 0,
-    # KV cache type. f16 is slightly faster and more precise but uses twice the memory per token of context.
-    [ValidateSet('q8_0', 'f16')][string]$CacheType = 'q8_0',
+    # KV cache type. f16 uses twice the memory per token of context, but Vulkan reads long prompts 3x faster with it.
+    [ValidateSet('q8_0', 'f16')][string]$CacheType = 'f16',
+    # Speculative decoding. mtp = draft tokens with the model's own multi-token-prediction layer (extra GPU memory).
+    # ngram = copy text that repeats in the context. both = ngram first, then mtp. none = off.
+    # Default: both with vulkan, none with sycl (mtp runs out of GPU memory there at 32K context).
+    [ValidateSet('both', 'ngram', 'mtp', 'none')][string]$Spec = $(if ($Backend -eq 'vulkan') { 'both' } else { 'none' }),
+    # Most tokens drafted per step with mtp. 3 was slower than 2.
+    [int]$SpecDraftMax = 2,
     # Host to listen on. Use 0.0.0.0 to reach the server from other machines on the LAN.
     [string]$ListenHost = '127.0.0.1',
+    # Prompt cache name, e.g. claude-code: lets scripts\prompt-cache.ps1 save prompts to files (in
+    # prompt-cache\) and loads the one with this name when the server is up. '' = off.
+    [ValidatePattern('^([A-Za-z0-9][A-Za-z0-9._-]*)?$')][string]$PromptCache = '',
     # Any other llama-server arguments.
     [string[]]$Extra = @()
 )
@@ -67,11 +88,11 @@ if ($Engram -eq 'q8') {
 } elseif (-not (Test-Path -LiteralPath $part2)) {
     throw "Missing $part2 - run .\scripts\download-models.ps1 -Only uncensored"
 }
-$exe = Join-Path (Get-BuildDir 'sycl') 'bin\llama-server.exe'
-if (-not (Test-Path -LiteralPath $exe)) { throw "$exe not found (run .\intel\build.ps1 -Backend sycl)" }
+$exe = Join-Path (Get-BuildDir $Backend) 'bin\llama-server.exe'
+if (-not (Test-Path -LiteralPath $exe)) { throw "$exe not found (run .\intel\build.ps1 -Backend $Backend)" }
 
-Use-OneApiEnv
-$env:ONEAPI_DEVICE_SELECTOR = 'level_zero:0'
+Use-BackendRuntime $Backend
+if ($Backend -eq 'sycl') { $env:ONEAPI_DEVICE_SELECTOR = 'level_zero:0' }
 
 $serverArgs = @(
     '-m', $model,
@@ -83,7 +104,7 @@ $serverArgs = @(
     # The GGUF's template with Claude Code's effort levels (medium, max, minimal) mapped to ones it accepts
     '--chat-template-file', (Join-Path (Split-Path -Parent $PSScriptRoot) 'claude-local\qwen4-chat-template.jinja'),
     '--ctx-size', $Ctx,
-    '-ctk', $CacheType, '-ctv', $CacheType,   # q8_0 (default): quantized KV cache (uses flash attention, -fa auto)
+    '-ctk', $CacheType, '-ctv', $CacheType,
     '--temp', '0.7', '--top-p', '0.95', '--top-k', '20', '--repeat-penalty', '1.0',
     '--alias', 'qwen4',
     '--host', $ListenHost, '--port', $Port
@@ -93,8 +114,16 @@ if ($CpuMoeLayers -gt 0) { $serverArgs += '--n-cpu-moe', $CpuMoeLayers }
 if ($Parallel -gt 0) { $serverArgs += '-np', $Parallel }
 if ($Threads -gt 0) { $serverArgs += '-t', $Threads }
 if ($UBatch -gt 0) { $serverArgs += '-ub', $UBatch, '-b', [Math]::Max(2048, $UBatch) }
+if ($Spec -ne 'none') { $serverArgs += '--spec-type', @{ both = 'ngram-mod,draft-mtp'; ngram = 'ngram-mod'; mtp = 'draft-mtp' }[$Spec] }
+if ($Spec -in 'both', 'mtp') { $serverArgs += '--spec-draft-n-max', $SpecDraftMax }
+if ($PromptCache) {
+    $cacheDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'prompt-cache'
+    New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+    $serverArgs += '--slot-save-path', $cacheDir
+}
 $serverArgs += $Extra
 
 Write-Host "Command: $exe $($serverArgs -join ' ')"
+if ($PromptCache) { Start-PromptCacheRestore $PromptCache $Port }
 & $exe @serverArgs
 if ($LASTEXITCODE -ne 0) { throw "llama-server exited with code $LASTEXITCODE" }

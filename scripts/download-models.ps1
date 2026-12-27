@@ -18,6 +18,7 @@
   .\scripts\download-models.ps1 -Only moe,engram-q8,mmproj-q8     # NVIDIA: Qwen4 with launch-qwen.ps1's defaults
   .\scripts\download-models.ps1 -Only flint,flint-lora,flint-draft,loyal   # NVIDIA: launch-flint.ps1, launch-loyal.ps1
   .\scripts\download-models.ps1 -Only dense,small                 # Intel: Qwen3.8-27B + Qwen3.5-2B
+  .\scripts\download-models.ps1 -Only flint-iq3                   # Intel: Flint v1.1 small enough for the Arc 140T (or flint-q2)
   .\scripts\download-models.ps1 -Only moe -Verify
 #>
 param(
@@ -47,7 +48,7 @@ if (-not $Only.Count) {
                            Downloaded = if ($have -eq $_.Files.Count) { 'yes' } elseif ($have) { 'partly' } else { '' } }
     } | Format-Table -AutoSize | Out-Host
     Write-Host 'NVIDIA (nvidia\): moe, engram-q8, mmproj-q8 for launch-qwen.ps1; flint, flint-lora, flint-draft, loyal for launch-flint.ps1 and launch-loyal.ps1'
-    Write-Host 'Intel (intel\):   dense, small for run.ps1; moe (and engram-q8) for launch-qwen.ps1'
+    Write-Host 'Intel (intel\):   dense, small, flint-iq3, flint-q2 for run.ps1; moe (and engram-q8) for launch-qwen.ps1'
     return
 }
 

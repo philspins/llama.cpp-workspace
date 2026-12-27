@@ -171,3 +171,76 @@ effective bandwidth, so the quant type isn't the bottleneck.
   Verified that its `.claude/settings.json` applies to sessions started in `claude-local/` and not in the
   repo root. Claude Code warns that it doesn't recognize the model name `local` and assumes a 1M-token
   context window, which is larger than the server's `--ctx-size`.
+
+## 2026-12-25
+
+### Hybrid CLS-v2 review (Symbolia-Assurance/hybrid-cls-v2, v0.6.1)
+
+A PyTorch research project that replaces the KV cache of a Qwen4-35B-A3B variant with a small fixed-size
+state: a LoRA trained on the prompt while it is read, plus ~1,300 selected prompt tokens. **The engine was not
+adopted**, on either machine:
+
+- **Memory:** in its own `l40s_low_vram_v061_results.json`, the low-memory mode peaks at 23.4 GiB while
+  reading a 16K prompt. This laptop addresses ~16 GiB, the RTX 3080 Ti has 12. The normal KV cache peaked at
+  21.5 GiB in the same file, so that mode does not lower the peak at that length.
+- **Speed:** the same run reads prompts at 348 tokens/s against 5,115 with the normal cache.
+- **Quality:** on real code it recovers ~59% of what the context gives the model (its Suite F). The 100% scores are
+  for planted facts such as `MK-...` codes, which its default mode finds with regexes, or count a fallback to the
+  full prompt as a success. Claude Code needs the exact text of files.
+- **Fit:** it needs backward passes through Hugging Face weights. llama.cpp can't do that with our GGUFs.
+- **Licence:** "MIT + NO CLAUDE" (MITNC-1.0). It excludes Anthropic, allows independent users their own tools,
+  and must be passed on with any derived work. No code or text was copied from it.
+
+What was taken from it, as ideas, for both setups:
+
+- Read a prompt once and reuse the state: `scripts/prompt-cache.ps1` and `-PromptCache`, built on llama-server's
+  own slot files. State is exact, not compressed, and is refused when it was made with another model.
+- Test pairs that differ in one character, and a no-document control: `evals/longctx-eval.py`.
+
+Tested on this laptop with Qwen3.5-2B and the prebuilt Vulkan release b13718, because this checkout has no SYCL
+build and too little RAM was free for Qwen4. Results are in `claude-local/README.md`.
+
+## 2026-12-26
+
+### Qwen4: Vulkan, f16 cache and speculative decoding are the new defaults
+
+Measured with `bench.ps1` on this laptop, plugged in, `build\ReleaseVulkan` and `build\ReleaseSYCL`, IQ4_NL table, batch 512.
+Tokens/s with an empty context / 16K deep:
+
+| Setup | Reading | Writing |
+|---|---|---|
+| Vulkan, f16 cache, power mode "Best power efficiency" (22:15) | 322 / 231 | 15.4 / 13.6 |
+| Vulkan, f16 cache, power mode "Best performance" (22:03) | 278 / 153 | 12.6 / 10.7 |
+| Vulkan, f16 cache, before a restart (20:06) | 369 / 269 | 15.3 / 14.5 |
+| Vulkan, q8_0 cache (20:06) | 335 / 71 | 14.9 / 12.5 |
+| SYCL, q8_0 cache, 14 threads (2026-12-17) | 163 / 147 | 4.2 / 3.8 |
+
+- **Power mode:** "Best performance" is the slower one for this model. A likely reason, not measured: the CPU and the
+  iGPU share one power budget. The remaining ~14% to the 20:06 run is not explained.
+- **Batch:** 1024 and 2048 ran short of RAM at 16K depth (1856 and 919 MiB free when stopped). **Threads:** 8 is about the same as
+  the default, 4 is clearly slower.
+- **Context without speculative decoding:** 49152 fits (peak GPU 17847 MiB), reading 161 tokens/s and writing 12.4 when full.
+- **GPU limit:** Vulkan reports 18343 MiB. The scripts assumed 16384 for every backend, so `bench.ps1` rejected all f16
+  settings as too big. `-GpuLimitMiB` now follows `-Backend`.
+
+Speculative decoding on the real server (32K context, 260 tokens written, temperature 0, one run each). The first four
+rows are from the "Best performance" mode, the last two from "Best power efficiency". "File edit" prints a file again with small changes, which is
+close to the best case for `ngram-mod`:
+
+| Setting | New code | File edit | Reading 1,321 tokens |
+|---|---|---|---|
+| off (2 runs) | 12.0-13.9 | 13.4-13.9 | 209-226 |
+| `draft-mtp`, 2 tokens ahead (3 ahead: 15.0 and 20.0) | 17.0 | 22.7 | 156 |
+| `ngram-mod` | 13.2 | 50.5 | 217 |
+| both | 18.8 | 49.2 | 191 |
+| off | 14.8 | 14.6 | 239 |
+| **both** | **21.9** | **63.5** | 209 |
+
+Checks of the new defaults on the real server:
+
+- **Full 32K context:** works (32,688 tokens read at 189 tokens/s, then writing 19.2 tokens/s; 13.4 without speculative
+  decoding). Peak GPU memory is 18176 of 18343 MiB, so there is almost no room for other GPU apps, and `find-max-ctx.ps1`
+  reports "too little headroom". `-Spec ngram` frees about 760 MiB.
+- **SYCL:** the MTP layer runs out of device memory at 32K context, so `-Spec` defaults to `none` with `-Backend sycl`.
+- **Prompt cache:** with made-up sessions, a new session after a restart read 856 tokens in 5.6 s instead of 4,525 in
+  21.7 s and gave the same answer. The file (303 MiB for 3,673 tokens) includes the MTP state.

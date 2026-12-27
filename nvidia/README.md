@@ -89,6 +89,17 @@ VRAM fails instead of silently spilling into system RAM.
 To re-tune (another GPU, driver or model): `.\nvidia\bench.ps1` for speed, then
 `.\nvidia\find-max-ctx.ps1 -CpuMoeLayers N` for the context size, with the server stopped.
 
+## Prompt cache and long-context check
+
+- `launch-qwen.ps1 -PromptCache claude-code` with `scripts\prompt-cache.ps1` keeps prompts that were already
+  read in files (see `claude-local\README.md`). At ~2,500 tokens/s the shared part of a new session is only
+  worth seconds here. The bigger gain is `save` and `restore` around a restart or a model switch: a 144K-token
+  conversation takes over a minute to read again. Expect a file of ~16 KB per token (~2.3 GB for that one).
+  In router mode, start with `serve-models.ps1 -Settings @{ qwen4 = @{ PromptCache = 'claude-code' } }`, and
+  load it yourself with `scripts\prompt-cache.ps1 restore -Model qwen4`.
+- `evals\longctx-eval.py` checks whether a setting (q8_0 or f16 KV cache, a longer `-Ctx`, the engram table)
+  loses details deep in the context: `python evals\longctx-eval.py --tokens 16000,64000,140000`.
+
 ## Flint v1.1, Loyal 6GB and Muse Glimmer 1.5
 
 Three candidates to compare with Qwen4. Get them ready, then let `tune-models.ps1` tune and test them:

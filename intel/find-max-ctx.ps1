@@ -27,18 +27,20 @@
   .\intel\find-max-ctx.ps1 -MinCtx 16384 -MaxCtx 131072 -Step 16384
 #>
 param(
+    [ValidateSet('vulkan', 'sycl')][string]$Backend = 'vulkan',
     # Server settings. Run .\intel\bench.ps1 first and pass its winner here.
     [int]$CpuMoeLayers = 0,
     [int]$UBatch = 512,
     [int]$Threads = 0,
-    [ValidateSet('q8_0', 'f16')][string]$CacheType = 'q8_0',
+    [ValidateSet('q8_0', 'f16')][string]$CacheType = 'f16',
+    [ValidateSet('both', 'ngram', 'mtp', 'none')][string]$Spec = $(if ($Backend -eq 'vulkan') { 'both' } else { 'none' }),
     [ValidateSet('iq4nl', 'q8')][string]$Engram = 'iq4nl',
 
     # Search range and granularity, in tokens.
     [int]$MinCtx = 16384,
     [int]$MaxCtx = 131072,
     [int]$Step = 8192,
-    [int]$GpuLimitMiB = 16384,
+    [int]$GpuLimitMiB = 0,   # 0 = the limit of the -Backend
     [int]$HeadroomMiB = 512,
     [int]$MinFreeRamMiB = 1500,
     [int]$Gen = 64,
@@ -48,6 +50,7 @@ param(
 )
 
 . "$PSScriptRoot\common.ps1"
+if ($GpuLimitMiB -le 0) { $GpuLimitMiB = Get-GpuLimitMiB $Backend }
 Add-Type -AssemblyName System.Net.Http
 
 if ($MinCtx % $Step -or $MaxCtx % $Step -or $MinCtx -gt $MaxCtx) { throw '-MinCtx and -MaxCtx must be multiples of -Step, with -MinCtx <= -MaxCtx.' }
@@ -63,7 +66,7 @@ New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 
 $launcher = Join-Path $PSScriptRoot 'launch-qwen.ps1'
 $base = "http://127.0.0.1:$Port"
-$settings = "-CpuMoeLayers $CpuMoeLayers -UBatch $UBatch -Threads $Threads -CacheType $CacheType -Engram $Engram"
+$settings = "-Backend $Backend -CpuMoeLayers $CpuMoeLayers -UBatch $UBatch -Threads $Threads -CacheType $CacheType -Spec $Spec -Engram $Engram"
 
 $gpuIdle = Get-GpuMemMiB
 $ramTotal = Get-TotalRamMiB
@@ -132,8 +135,8 @@ function Test-Ctx([int]$Ctx) {
     $log = Join-Path $logDir "ctx$Ctx"
     Write-Host ("ctx {0,7}: loading..." -f $Ctx) -NoNewline
     $launchArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$launcher`"", '-Ctx', $Ctx, '-Port', $Port,
-                    '-ListenHost', '127.0.0.1', '-Parallel', '1', '-CpuMoeLayers', $CpuMoeLayers, '-UBatch', $UBatch,
-                    '-Threads', $Threads, '-CacheType', $CacheType, '-Engram', $Engram)
+                    '-Backend', $Backend, '-ListenHost', '127.0.0.1', '-Parallel', '1', '-CpuMoeLayers', $CpuMoeLayers, '-UBatch', $UBatch,
+                    '-Threads', $Threads, '-CacheType', $CacheType, '-Spec', $Spec, '-Engram', $Engram)
     $wrapper = Start-Process -FilePath 'powershell.exe' -ArgumentList $launchArgs -WindowStyle Hidden -PassThru `
                              -RedirectStandardOutput "$log.out.log" -RedirectStandardError "$log.err.log"
     try {
@@ -169,7 +172,7 @@ function Test-Ctx([int]$Ctx) {
         $row.pp_tps = [Math]::Round($t.prompt_per_second, 1)
         $row.tg_tps = [Math]::Round($t.predicted_per_second, 2)
         $row.status = if ($row.gpu_peak_mib -le $GpuLimitMiB - $HeadroomMiB) { 'fits' } else { 'too little headroom' }
-        Write-Host (" {0}: peak GPU {1} MiB, min free RAM {6} MiB, prompt {2} t/s ({3} s), gen {4} t/s" -f $row.status, $row.gpu_peak_mib, $row.pp_tps, $row.prompt_s, $row.tg_tps, $row.min_free_ram_mib)
+        Write-Host (" {0}: peak GPU {1} MiB, min free RAM {5} MiB, prompt {2} t/s ({3} s), gen {4} t/s" -f $row.status, $row.gpu_peak_mib, $row.pp_tps, $row.prompt_s, $row.tg_tps, $row.min_free_ram_mib)
         return [pscustomobject]$row
     } finally {
         Stop-TestServer $wrapper
@@ -190,7 +193,7 @@ $http.Dispose()
 Write-Host ''
 Write-Host "Results: $csv"
 if (-not $best) {
-    Write-Warning "Not even -Ctx $MinCtx fits with these settings. Raise -CpuMoeLayers or lower -UBatch."
+    Write-Warning "Not even -Ctx $MinCtx fits with these settings. Try -Spec ngram, raise -CpuMoeLayers or lower -UBatch."
     return
 }
 $note = if ($best.ctx -eq $MaxCtx) { " (the top of the range: raise -MaxCtx to look further)" } else { '' }

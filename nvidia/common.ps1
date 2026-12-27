@@ -81,3 +81,15 @@ function Show-Gpu {
     if (-not $smi) { Write-Warning 'nvidia-smi.exe not found: is the NVIDIA driver installed?'; return }
     & $smi.Source --query-gpu=name,driver_version,memory.total,memory.used --format=csv
 }
+
+# Loads a saved prompt (scripts\prompt-cache.ps1) from a second process once the server on $Port is up.
+function Start-PromptCacheRestore([string]$Name, [int]$Port) {
+    $root = Split-Path -Parent $PSScriptRoot
+    if (-not (Test-Path -LiteralPath (Join-Path $root "prompt-cache\$Name.json"))) {
+        Write-Host "Prompt cache '$Name' is empty. Fill it with .\scripts\prompt-cache.ps1 learn (or save) -Name $Name."
+        return
+    }
+    $script = Join-Path $root 'scripts\prompt-cache.ps1'
+    Start-Process powershell.exe -NoNewWindow -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$script`"",
+        'restore', '-Name', $Name, '-Server', "http://127.0.0.1:$Port", '-WaitSec', '600'
+}
