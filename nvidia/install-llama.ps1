@@ -3,6 +3,8 @@
   Download the prebuilt Windows CUDA release of llama.cpp from GitHub into nvidia\bin.
   No Visual Studio or CUDA Toolkit needed: the cudart zip has the CUDA runtime DLLs.
   Only an up-to-date NVIDIA driver is needed.
+  Checks the downloads against GitHub's SHA-256 and every unpacked file against the zip. The old
+  install is replaced only after all checks pass.
 
 .PARAMETER Cuda
   CUDA version of the release build: '12.4' (default; any recent driver) or '13.5' (needs driver 580+).
@@ -21,6 +23,44 @@ param(
 )
 
 . "$PSScriptRoot\common.ps1"
+
+# Downloads a release asset and checks it against the SHA-256 that GitHub lists.
+function Get-CheckedAsset($Asset, [string]$OutFile) {
+    $want = if ("$($Asset.digest)" -match '^sha256:([0-9a-f]{64})$') { $Matches[1] } else { '' }
+    if (-not $want) { Write-Warning "GitHub lists no SHA-256 for $($Asset.name): the download is not checked." }
+    for ($try = 1; $try -le 3; $try++) {
+        Write-Host "Downloading $($Asset.name)"
+        Invoke-Native curl.exe @('-L', '--fail', '--retry', '5', '-sS', '-o', $OutFile, $Asset.browser_download_url)
+        if (-not $want -or (Get-FileHash -LiteralPath $OutFile -Algorithm SHA256).Hash -eq $want) { return }
+        Write-Warning "$($Asset.name) does not match its SHA-256 (try $try of 3)."
+    }
+    throw "$($Asset.name) is still damaged after 3 downloads. Nothing was installed."
+}
+
+# Unpacks a zip and compares each file on disk with a second read of the zip. Unpacks a bad file again.
+function Expand-CheckedZip([string]$Zip, [string]$Dir) {
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead($Zip)
+    try {
+        $files = @($archive.Entries | Where-Object Name)
+        foreach ($e in $files) {
+            $path = Join-Path $Dir $e.FullName
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
+            $ok = $false
+            for ($try = 1; -not $ok -and $try -le 5; $try++) {
+                try {
+                    [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $path, $true)
+                    $stream = $e.Open()
+                    try { $want = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Dispose() }
+                    $ok = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -eq $want
+                    if (-not $ok) { Write-Warning "$($e.Name) does not match the zip (try $try of 5)." }
+                } catch { Write-Warning "$($e.Name): $($_.Exception.Message) (try $try of 5)" }
+            }
+            if (-not $ok) { throw "Could not unpack $($e.Name) correctly. Nothing was installed. Check this PC's RAM and disk." }
+        }
+        Write-Host "Unpacked and checked $($files.Count) files from $(Split-Path -Leaf $Zip)"
+    } finally { $archive.Dispose() }
+}
 
 Show-Gpu
 
@@ -51,32 +91,34 @@ if (-not $release) {
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("llama-cuda-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+# Next to bin\, so the last step is a rename and not a copy.
+$staging = Join-Path $PSScriptRoot 'bin-new'
 try {
-    foreach ($a in $main, $cudart) {
-        Write-Host "Downloading $($a.name)"
-        Invoke-Native curl.exe @('-L', '--fail', '--retry', '5', '-sS', '-o', (Join-Path $tmp $a.name), $a.browser_download_url)
-    }
+    foreach ($a in $main, $cudart) { Get-CheckedAsset $a (Join-Path $tmp $a.name) }
 
-    # Replace the old install so no stale DLLs from another version are left behind.
-    if (Test-Path -LiteralPath $PrebuiltDir) { Remove-Item -LiteralPath $PrebuiltDir -Recurse -Force }
-    New-Item -ItemType Directory -Force -Path $PrebuiltDir | Out-Null
-    Expand-Archive -LiteralPath (Join-Path $tmp $main.name) -DestinationPath $PrebuiltDir
+    if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $staging | Out-Null
+    Expand-CheckedZip (Join-Path $tmp $main.name) $staging
 
     # If the zip has a top-level folder, move its contents up so llama-server.exe sits in bin\.
-    $server = Get-ChildItem -LiteralPath $PrebuiltDir -Recurse -Filter llama-server.exe | Select-Object -First 1
+    $server = Get-ChildItem -LiteralPath $staging -Recurse -Filter llama-server.exe | Select-Object -First 1
     if (-not $server) { throw "llama-server.exe not found in $($main.name)" }
-    if ($server.DirectoryName -ne (Resolve-Path $PrebuiltDir).Path) {
+    if ($server.DirectoryName -ne (Resolve-Path -LiteralPath $staging).Path) {
         $sub = $server.DirectoryName
-        Get-ChildItem -LiteralPath $sub -Force | Move-Item -Destination $PrebuiltDir
+        Get-ChildItem -LiteralPath $sub -Force | Move-Item -Destination $staging
         Remove-Item -LiteralPath $sub -Recurse -Force
     }
     # The CUDA runtime DLLs go next to the programs.
-    Expand-Archive -LiteralPath (Join-Path $tmp $cudart.name) -DestinationPath $PrebuiltDir -Force
+    Expand-CheckedZip (Join-Path $tmp $cudart.name) $staging
+    Set-Content -LiteralPath (Join-Path $staging 'VERSION.txt') -Value "$($release.tag_name) cuda-$Cuda" -Encoding ascii
+
+    # Replace the old install so no stale DLLs from another version are left behind.
+    if (Test-Path -LiteralPath $PrebuiltDir) { Remove-Item -LiteralPath $PrebuiltDir -Recurse -Force }
+    Move-Item -LiteralPath $staging -Destination $PrebuiltDir
 } finally {
-    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $tmp, $staging -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-Set-Content -LiteralPath (Join-Path $PrebuiltDir 'VERSION.txt') -Value "$($release.tag_name) cuda-$Cuda" -Encoding ascii
 Write-Host "Installed llama.cpp $($release.tag_name) (CUDA $Cuda) to $PrebuiltDir"
 # Should list the GPU as a CUDA device.
 & (Join-Path $PrebuiltDir 'llama-server.exe') --list-devices
