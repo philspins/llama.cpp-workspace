@@ -63,6 +63,11 @@ param(
     # Print the llama-server arguments (one per line) instead of starting it. nvidia\serve-models.ps1
     # uses this to build its model presets.
     [switch]$PrintArgs,
+    # Prompt cache, as in launch-qwen.ps1: name of the saved prompt to load at start ('' = off), MiB of
+    # disk for whole conversations (0 = off) and MiB of RAM for them (0 = llama.cpp default, 8192).
+    [ValidatePattern('^([A-Za-z0-9][A-Za-z0-9._-]*)?$')][string]$PromptCache = '',
+    [int]$CacheDiskMiB = 0,
+    [int]$CacheRamMiB = 0,
     # Any other llama-server arguments.
     [string[]]$Extra = @()
 )
@@ -103,9 +108,11 @@ if ($Vision -ne 'none') {
 if ($ReasoningBudget -ge 0) { $serverArgs += '--reasoning-budget', $ReasoningBudget, '--reasoning-budget-message', $ReasoningBudgetMessage }
 if ($Parallel -gt 0) { $serverArgs += '-np', $Parallel }
 if ($UBatch -gt 0) { $serverArgs += '-ub', $UBatch, '-b', [Math]::Max(2048, $UBatch) }
+$serverArgs += Get-PromptCacheArgs $PromptCache $CacheDiskMiB $CacheRamMiB
 $serverArgs += $Extra
 
 if ($PrintArgs) { $serverArgs | ForEach-Object { "$_" }; return }
 Write-Host "Command: $ServerExe $($serverArgs -join ' ')"
+if ($PromptCache) { Start-PromptCacheRestore $PromptCache $Port }
 & $ServerExe @serverArgs
 if ($LASTEXITCODE -ne 0) { throw "llama-server exited with code $LASTEXITCODE" }

@@ -12,12 +12,12 @@
 
   Only one big model fits in 12 GB. The router keeps at most -ModelsMax models loaded and, before it
   loads one, unloads idle ones until the new one fits with -MarginMiB of VRAM to spare. A switch
-  costs a model load (Qwen4 and Flint take the longest), and the new model reads the whole
-  conversation again on its first request. Switch models between tasks, not within one.
-
-  With PromptCache in a model's settings (qwen4 only), scripts\prompt-cache.ps1 can save prompts to
-  files, and the saved one is loaded at start when that model is the -Default. After a model switch,
-  load it yourself: .\scripts\prompt-cache.ps1 restore -Model qwen4
+  costs a model load (Qwen4 and Flint take the longest). The prompt cache (all models except small,
+  -NoCache turns it off) saves most of the reading after it: a model gets back the conversations it
+  had before, and scripts\prompt-cache.ps1 watch learns what new Claude Code sessions share and loads
+  it when the model starts. A model still reads what it has not seen yet, so the first switch within a
+  conversation reads all of it. The files are in prompt-cache\ and hold your prompts. Stop the router
+  with Ctrl+C: closing the window can lose the conversations that are only in RAM.
 
   'small' is Qwen3.5-2B on the CPU only (download tag small). use-model.ps1 gives it Claude Code's
   Haiku row, which Claude Code also uses for background requests (titles, summaries). Without it,
@@ -41,6 +41,10 @@ param(
     [hashtable]$Settings = @{},
     # Ignore tune-results\<model>-best.json and use the launcher defaults.
     [switch]$NoTuned,
+    # Keep no prompts on disk, for any model.
+    [switch]$NoCache,
+    # Disk space for the conversations of all models together. The least recently used go first.
+    [int]$CacheDiskMiB = 30720,
     [int]$Port = 8080,
     [string]$ListenHost = '0.0.0.0',
     # Models loaded at the same time: one big model on the GPU plus 'small' on the CPU.
@@ -69,6 +73,10 @@ if (-not $Models) {
 }
 if ($Default -and $Models -notcontains $Default) { throw "-Default $Default is not in -Models ($($Models -join ', '))." }
 
+# RAM for conversations. Qwen4 and Flint keep their experts in RAM, so they get less. Loyal needs ~4 GiB
+# for one full 128K context.
+$cacheRam = @{ qwen4 = 4096; flint = 4096; muse = 8192; loyal = 8192 }
+
 # The router sets these itself for each model.
 $routerOwned = 'host', 'port', 'alias', 'a'
 
@@ -91,7 +99,7 @@ function ConvertTo-PresetLines([string[]]$ServerArgs) {
 }
 
 $out = @('version = 1', '', '; Written by nvidia\serve-models.ps1. Run it again after changing a launcher or tuning.', '')
-$defaultCache = ''
+$cacheNames = @{}
 foreach ($m in $Models) {
     if ($m -eq 'small') {
         $small = Join-Path $ModelsDir 'Qwen3.5-2B-Q4_0.gguf'
@@ -104,18 +112,23 @@ foreach ($m in $Models) {
         $out += ''
         continue
     }
-    $p = @{}
+    $p = @{ PromptCache = $(if ($m -eq 'qwen4') { 'claude-code' } else { "claude-code-$m" }); CacheDiskMiB = $CacheDiskMiB; CacheRamMiB = $cacheRam[$m] }
     $tunedFile = Join-Path $PSScriptRoot "tune-results\$($tunedNames[$m])-best.json"
     if (-not $NoTuned -and (Test-Path -LiteralPath $tunedFile)) {
         (Get-Content -LiteralPath $tunedFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $p[$_.Name] = $_.Value }
         Write-Host "$m : tuned settings from $tunedFile"
     }
+    # One limit for the shared folder, also when a tuned file has its own.
+    if ($PSBoundParameters.ContainsKey('CacheDiskMiB')) { $p.CacheDiskMiB = $CacheDiskMiB }
     if ($Settings[$m]) { foreach ($k in $Settings[$m].Keys) { $p[$k] = $Settings[$m][$k] } }
-    if ($m -eq $Default -and $p['PromptCache']) { $defaultCache = $p['PromptCache'] }
+    if ($NoCache) { foreach ($k in 'PromptCache', 'CacheDiskMiB', 'CacheRamMiB') { $p.Remove($k) } }
+    if ($p['PromptCache']) { $cacheNames[$m] = $p['PromptCache'] }
     $args1 = @(& (Join-Path $PSScriptRoot $launchers[$m]) @p -PrintArgs)
     if (-not $args1) { throw "$($launchers[$m]) printed no arguments." }
     $out += "[$m]"
     $out += ConvertTo-PresetLines $args1
+    # Time to write the conversations to disk before the router ends the model's process (default 10 s).
+    if ($args1 -contains '--cache-disk') { $out += 'stop-timeout = 120' }
     if ($m -eq $Default) { $out += 'load-on-startup = true' }
     $out += ''
 }
@@ -131,6 +144,6 @@ if ($MarginMiB -gt 0) { $serverArgs += '--models-memory-margin', $MarginMiB }
 $serverArgs += $Extra
 Write-Host "Command: $exe $($serverArgs -join ' ')"
 Write-Host "Models: $($Models -join ', '). Point Claude Code at it with: .\claude-local\use-model.ps1 local -Repo <repo>"
-if ($defaultCache) { Start-PromptCacheRestore $defaultCache $Port $Default }
+foreach ($m in $cacheNames.Keys) { Start-PromptCacheWatch $cacheNames[$m] $Port $m }
 & $exe @serverArgs
 if ($LASTEXITCODE -ne 0) { throw "llama-server exited with code $LASTEXITCODE" }

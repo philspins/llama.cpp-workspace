@@ -86,6 +86,11 @@ param(
     # Print the llama-server arguments (one per line) instead of starting it. nvidia\serve-models.ps1
     # uses this to build its model presets.
     [switch]$PrintArgs,
+    # Prompt cache, as in launch-qwen.ps1: name of the saved prompt to load at start ('' = off), MiB of
+    # disk for whole conversations (0 = off) and MiB of RAM for them (0 = llama.cpp default, 8192).
+    [ValidatePattern('^([A-Za-z0-9][A-Za-z0-9._-]*)?$')][string]$PromptCache = '',
+    [int]$CacheDiskMiB = 0,
+    [int]$CacheRamMiB = 0,
     # Any other llama-server arguments.
     [string[]]$Extra = @()
 )
@@ -155,11 +160,13 @@ if ($CpuMask) { $serverArgs += '-C', $CpuMask }
 if ($CpuMaskBatch) { $serverArgs += '-Cb', $CpuMaskBatch }
 if ($CpuStrict) { $serverArgs += '--cpu-strict', '1' }
 if ($Prio -ne 0) { $serverArgs += '--prio', $Prio }
+$serverArgs += Get-PromptCacheArgs $PromptCache $CacheDiskMiB $CacheRamMiB
 $serverArgs += $Extra
 
 if ($PrintArgs -and $workDir) { throw '-LoraScale other than 0 or 1 needs the adapter folder as working directory, which a model preset cannot set.' }
 if ($PrintArgs) { $serverArgs | ForEach-Object { "$_" }; return }
 Write-Host "Command: $exe $($serverArgs -join ' ')"
+if ($PromptCache) { Start-PromptCacheRestore $PromptCache $Port }
 if ($workDir) { Push-Location -LiteralPath $workDir }
 try { & $exe @serverArgs }
 finally { if ($workDir) { Pop-Location } }

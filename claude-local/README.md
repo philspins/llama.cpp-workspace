@@ -91,8 +91,8 @@ Pick a row with `/model` (or the model menu in VS Code) and the server unloads t
 and loads that one on the next request. Each model keeps its launcher's settings (or the tuned ones
 from `nvidia\tune-models.ps1`). Things to know:
 
-- A switch takes a model load (up to a minute or two for Qwen4 and Flint) plus reading the whole
-  conversation again. Switch between tasks.
+- A switch takes a model load (up to a minute or two for Qwen4 and Flint) plus reading what the model has not
+  seen of the conversation. The prompt cache brings back what it had read before (see `nvidia\README.md`).
 - Claude Code also sends background requests (titles, summaries) to the Haiku row. `small`
   (Qwen3.5-2B on the CPU, no VRAM) stays loaded next to the big model, so those don't swap models.
 - Subagents such as Explore run on the Opus row's model, so they load it if you are on another row.
@@ -147,6 +147,8 @@ the shared part and keeps the state in a file, which also survives a server rest
 # start a session in a different repo, wait for its first answer, then
 .\scripts\prompt-cache.ps1 learn
 ```
+
+With `nvidia\serve-models.ps1` none of this is needed: `prompt-cache.ps1 watch` does it by itself (see `nvidia\README.md`).
 
 From then on the launcher loads it at every start. Run `learn` again after a Claude Code update or when you
 add or remove tools (MCP servers); `-Reset` starts over. `save -Name x` and `restore -Name x` do the same for a

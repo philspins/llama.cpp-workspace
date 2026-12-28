@@ -82,16 +82,38 @@ function Show-Gpu {
     & $smi.Source --query-gpu=name,driver_version,memory.total,memory.used --format=csv
 }
 
+# llama-server arguments for the launchers' -PromptCache, -CacheDiskMiB and -CacheRamMiB. All models share
+# prompt-cache\auto: llama-server only reads the files that fit its model, and the size limit counts all of them.
+function Get-PromptCacheArgs([string]$Name, [int]$DiskMiB, [int]$RamMiB) {
+    $cacheDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'prompt-cache'
+    if ($Name) {
+        New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+        '--slot-save-path', $cacheDir
+    }
+    if ($RamMiB -gt 0) { '--cache-ram', $RamMiB }
+    if ($DiskMiB -gt 0) {
+        $autoDir = Join-Path $cacheDir 'auto'
+        New-Item -ItemType Directory -Force -Path $autoDir | Out-Null
+        # Similarity 0: otherwise a session that shares over half its prompt overwrites the one in the slot (llama.cpp PR 35898).
+        '--cache-disk', $autoDir, '--cache-disk-max-size', $DiskMiB, '--slot-prompt-similarity', '0'
+    }
+}
+
 # Loads a saved prompt (scripts\prompt-cache.ps1) from a second process once the server on $Port is up.
-# $Model: only for a router, which must also have loaded that model.
-function Start-PromptCacheRestore([string]$Name, [int]$Port, [string]$Model = '') {
-    $modelArgs = @(if ($Model) { '-Model', $Model })
+function Start-PromptCacheRestore([string]$Name, [int]$Port) {
     $root = Split-Path -Parent $PSScriptRoot
     if (-not (Test-Path -LiteralPath (Join-Path $root "prompt-cache\$Name.json"))) {
-        Write-Host "Prompt cache '$Name' is empty. Fill it with .\scripts\prompt-cache.ps1 learn (or save) $((@('-Name', $Name) + $modelArgs) -join ' ')."
+        Write-Host "Prompt cache '$Name' is empty. Fill it with .\scripts\prompt-cache.ps1 learn (or save) -Name $Name."
         return
     }
     $script = Join-Path $root 'scripts\prompt-cache.ps1'
-    Start-Process powershell.exe -NoNewWindow -ArgumentList (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$script`"",
-        'restore', '-Name', $Name, '-Server', "http://127.0.0.1:$Port", '-WaitSec', '600') + $modelArgs)
+    Start-Process powershell.exe -NoNewWindow -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$script`"",
+        'restore', '-Name', $Name, '-Server', "http://127.0.0.1:$Port", '-WaitSec', '600'
+}
+
+# Learns and loads the shared part of new sessions by itself (prompt-cache.ps1 watch) until the router on $Port stops.
+function Start-PromptCacheWatch([string]$Name, [int]$Port, [string]$Model) {
+    $script = Join-Path (Split-Path -Parent $PSScriptRoot) 'scripts\prompt-cache.ps1'
+    Start-Process powershell.exe -NoNewWindow -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$script`"",
+        'watch', '-Name', $Name, '-Server', "http://127.0.0.1:$Port", '-WaitSec', '600', '-Model', $Model
 }

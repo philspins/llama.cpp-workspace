@@ -95,9 +95,14 @@ To re-tune (another GPU, driver or model): `.\nvidia\bench.ps1` for speed, then
   read in files (see `claude-local\README.md`). At ~2,500 tokens/s the shared part of a new session is only
   worth seconds here. The bigger gain is `save` and `restore` around a restart or a model switch: a 144K-token
   conversation takes over a minute to read again. Expect a file of ~16 KB per token plus ~70 MiB per context checkpoint (measured: 475 MiB for 17K tokens, 1,153 MiB for 61K).
-  In router mode, put `"PromptCache": "claude-code"` in `tune-results\qwen-best.json` (or start with
-  `serve-models.ps1 -Settings @{ qwen4 = @{ PromptCache = 'claude-code' } }`). The saved prompt is loaded at start.
-  After a model switch, load it yourself with `scripts\prompt-cache.ps1 restore -Model qwen4`.
+- Router mode (`serve-models.ps1`) does this by itself for Qwen4, Muse, Flint and Loyal; `-NoCache` turns it off.
+  A watcher per model (`prompt-cache.ps1 watch`) learns the shared part of new sessions and loads it when the model
+  starts; it logs to `prompt-cache\claude-code.log` (Qwen4) or `claude-code-<model>.log`.
+  Whole conversations stay in `prompt-cache\auto` across model switches and restarts (llama.cpp's experimental
+  `--cache-disk`), up to `-CacheDiskMiB` for all models together. Measured on Qwen4 with 90K tokens: ready in 1.1 s
+  after a reload instead of 42 s, for ~0.2 s more per turn. The model's own load time stays the same, and a model
+  still has to read the part of a conversation it has not seen. Stop the router with Ctrl+C, or conversations that are only in RAM
+  are lost. The files have no checksum: if a resumed conversation turns to nonsense, delete `prompt-cache\auto`.
 - `evals\longctx-eval.py` checks whether a setting (q8_0 or f16 KV cache, a longer `-Ctx`, the engram table)
   loses details deep in the context: `python evals\longctx-eval.py --tokens 16000,64000,140000`.
 

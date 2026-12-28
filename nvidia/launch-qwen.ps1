@@ -96,6 +96,13 @@ param(
     # Prompt cache name, e.g. claude-code: lets scripts\prompt-cache.ps1 save prompts to files (in
     # prompt-cache\) and loads the one with this name when the server is up. '' = off.
     [ValidatePattern('^([A-Za-z0-9][A-Za-z0-9._-]*)?$')][string]$PromptCache = '',
+    # Keep whole conversations on disk (prompt-cache\auto), up to this many MiB: they come back by themselves
+    # after a clean stop or a model switch. 0 = off. Experimental in llama.cpp; the files hold your prompts and have
+    # no checksum, so delete them when a resumed conversation turns to nonsense.
+    [int]$CacheDiskMiB = 0,
+    # RAM for conversations that lost the slot. 0 = llama.cpp default (8192). A conversation that does not fit
+    # is not kept, on disk either; 123K tokens needed ~2 GB.
+    [int]$CacheRamMiB = 0,
     # Any other llama-server arguments.
     [string[]]$Extra = @()
 )
@@ -168,11 +175,7 @@ if ($MoeCacheMiB -gt 0) {
 if ($Parallel -gt 0) { $serverArgs += '-np', $Parallel }
 if ($Threads -gt 0 -and (Test-Given 'Threads')) { $serverArgs += '-t', $Threads }
 if ($UBatch -gt 0 -and (Test-Given 'UBatch')) { $serverArgs += '-ub', $UBatch, '-b', [Math]::Max(2048, $UBatch) }
-if ($PromptCache) {
-    $cacheDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'prompt-cache'
-    New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
-    $serverArgs += '--slot-save-path', $cacheDir
-}
+$serverArgs += Get-PromptCacheArgs $PromptCache $CacheDiskMiB $CacheRamMiB
 $serverArgs += $Extra
 
 if ($PrintArgs) { $serverArgs | ForEach-Object { "$_" }; return }
