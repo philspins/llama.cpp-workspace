@@ -15,6 +15,10 @@
   costs a model load (Qwen4 and Flint take the longest), and the new model reads the whole
   conversation again on its first request. Switch models between tasks, not within one.
 
+  With PromptCache in a model's settings (qwen4 only), scripts\prompt-cache.ps1 can save prompts to
+  files, and the saved one is loaded at start when that model is the -Default. After a model switch,
+  load it yourself: .\scripts\prompt-cache.ps1 restore -Model qwen4
+
   'small' is Qwen3.5-2B on the CPU only (download tag small). use-model.ps1 gives it Claude Code's
   Haiku row, which Claude Code also uses for background requests (titles, summaries). Without it,
   each background request would unload the big model you are working with and load another.
@@ -87,6 +91,7 @@ function ConvertTo-PresetLines([string[]]$ServerArgs) {
 }
 
 $out = @('version = 1', '', '; Written by nvidia\serve-models.ps1. Run it again after changing a launcher or tuning.', '')
+$defaultCache = ''
 foreach ($m in $Models) {
     if ($m -eq 'small') {
         $small = Join-Path $ModelsDir 'Qwen3.5-2B-Q4_0.gguf'
@@ -106,6 +111,7 @@ foreach ($m in $Models) {
         Write-Host "$m : tuned settings from $tunedFile"
     }
     if ($Settings[$m]) { foreach ($k in $Settings[$m].Keys) { $p[$k] = $Settings[$m][$k] } }
+    if ($m -eq $Default -and $p['PromptCache']) { $defaultCache = $p['PromptCache'] }
     $args1 = @(& (Join-Path $PSScriptRoot $launchers[$m]) @p -PrintArgs)
     if (-not $args1) { throw "$($launchers[$m]) printed no arguments." }
     $out += "[$m]"
@@ -125,5 +131,6 @@ if ($MarginMiB -gt 0) { $serverArgs += '--models-memory-margin', $MarginMiB }
 $serverArgs += $Extra
 Write-Host "Command: $exe $($serverArgs -join ' ')"
 Write-Host "Models: $($Models -join ', '). Point Claude Code at it with: .\claude-local\use-model.ps1 local -Repo <repo>"
+if ($defaultCache) { Start-PromptCacheRestore $defaultCache $Port $Default }
 & $exe @serverArgs
 if ($LASTEXITCODE -ne 0) { throw "llama-server exited with code $LASTEXITCODE" }

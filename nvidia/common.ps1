@@ -83,13 +83,15 @@ function Show-Gpu {
 }
 
 # Loads a saved prompt (scripts\prompt-cache.ps1) from a second process once the server on $Port is up.
-function Start-PromptCacheRestore([string]$Name, [int]$Port) {
+# $Model: only for a router, which must also have loaded that model.
+function Start-PromptCacheRestore([string]$Name, [int]$Port, [string]$Model = '') {
+    $modelArgs = @(if ($Model) { '-Model', $Model })
     $root = Split-Path -Parent $PSScriptRoot
     if (-not (Test-Path -LiteralPath (Join-Path $root "prompt-cache\$Name.json"))) {
-        Write-Host "Prompt cache '$Name' is empty. Fill it with .\scripts\prompt-cache.ps1 learn (or save) -Name $Name."
+        Write-Host "Prompt cache '$Name' is empty. Fill it with .\scripts\prompt-cache.ps1 learn (or save) $((@('-Name', $Name) + $modelArgs) -join ' ')."
         return
     }
     $script = Join-Path $root 'scripts\prompt-cache.ps1'
-    Start-Process powershell.exe -NoNewWindow -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$script`"",
-        'restore', '-Name', $Name, '-Server', "http://127.0.0.1:$Port", '-WaitSec', '600'
+    Start-Process powershell.exe -NoNewWindow -ArgumentList (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$script`"",
+        'restore', '-Name', $Name, '-Server', "http://127.0.0.1:$Port", '-WaitSec', '600') + $modelArgs)
 }

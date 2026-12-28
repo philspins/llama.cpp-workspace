@@ -95,8 +95,9 @@ To re-tune (another GPU, driver or model): `.\nvidia\bench.ps1` for speed, then
   read in files (see `claude-local\README.md`). At ~2,500 tokens/s the shared part of a new session is only
   worth seconds here. The bigger gain is `save` and `restore` around a restart or a model switch: a 144K-token
   conversation takes over a minute to read again. Expect a file of ~16 KB per token plus ~70 MiB per context checkpoint (measured: 475 MiB for 17K tokens, 1,153 MiB for 61K).
-  In router mode, start with `serve-models.ps1 -Settings @{ qwen4 = @{ PromptCache = 'claude-code' } }`, and
-  load it yourself with `scripts\prompt-cache.ps1 restore -Model qwen4`.
+  In router mode, put `"PromptCache": "claude-code"` in `tune-results\qwen-best.json` (or start with
+  `serve-models.ps1 -Settings @{ qwen4 = @{ PromptCache = 'claude-code' } }`). The saved prompt is loaded at start.
+  After a model switch, load it yourself with `scripts\prompt-cache.ps1 restore -Model qwen4`.
 - `evals\longctx-eval.py` checks whether a setting (q8_0 or f16 KV cache, a longer `-Ctx`, the engram table)
   loses details deep in the context: `python evals\longctx-eval.py --tokens 16000,64000,140000`.
 

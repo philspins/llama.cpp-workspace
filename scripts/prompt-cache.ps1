@@ -133,6 +133,15 @@ if ($WaitSec -gt 0) {
         if ((Get-Date) -gt $deadline) { throw "No server at $Server after $WaitSec s." }
         Start-Sleep -Milliseconds 500
     }
+    # A router answers before the model is loaded.
+    while ($Model) {
+        $entry = (Invoke-Server '/v1/models').data | Where-Object { $_.id -eq $Model } | Select-Object -First 1
+        if (-not $entry) { throw "The server has no model '$Model'." }
+        if (-not $entry.PSObject.Properties['status'] -or $entry.status.value -eq 'loaded') { break }
+        if ($entry.status.PSObject.Properties['failed'] -and $entry.status.failed) { throw "Model '$Model' did not load." }
+        if ((Get-Date) -gt $deadline) { throw "Model '$Model' is not loaded after $WaitSec s." }
+        Start-Sleep -Milliseconds 500
+    }
 }
 
 $serverArgs = Get-ServerArgs
