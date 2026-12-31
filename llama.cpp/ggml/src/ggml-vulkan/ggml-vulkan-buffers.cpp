@@ -843,7 +843,9 @@ static size_t ggml_vk_staging_size_n(const vk_device & device, const std::vector
         total += r.size;
         max = std::max(max, r.size);
     }
-    return std::max(max, std::min(total, (size_t) device->suballocation_block_size));
+    // the copy runs in chunks: on a nearly full UMA device a buffer for a whole saved prompt does not fit
+    const size_t limit = device->uma ? std::min<size_t>(device->suballocation_block_size, 64*1024*1024) : device->suballocation_block_size;
+    return std::max(max, std::min(total, limit));
 }
 
 // returns number of regions recorded, stops when staging is full
