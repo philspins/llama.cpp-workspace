@@ -39,6 +39,17 @@ function Invoke-Native([string]$Exe, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Exe exited with code $LASTEXITCODE" }
 }
 
+# True when a patch file (intel\patches) can be applied to llama.cpp, or with -Applied, when it is applied already.
+function Test-LlamaPatch([string]$Patch, [switch]$Applied) {
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & git -C $SrcRoot apply --check $(if ($Applied) { '--reverse' }) $Patch 2>&1 | Out-Null } finally { $ErrorActionPreference = $prev }
+    $LASTEXITCODE -eq 0
+}
+function Undo-LlamaPatches([string[]]$Patches) {
+    foreach ($p in $Patches) { if (Test-LlamaPatch $p -Applied) { Invoke-Native git @('-C', $SrcRoot, 'apply', '--reverse', $p) } }
+}
+
 function Find-First([string[]]$Paths, [string]$What) {
     $hit = $Paths | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
     if (-not $hit) { throw "$What not found. Checked: $($Paths -join '; ')" }

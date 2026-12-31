@@ -19,6 +19,7 @@ param(
 
 . "$PSScriptRoot\common.ps1"
 
+if (-not (Test-Path -LiteralPath (Join-Path $SrcRoot 'CMakeLists.txt'))) { throw 'llama.cpp is empty - run git submodule update --init' }
 $buildDir = Get-BuildDir $Backend
 if ($Clean -and (Test-Path $buildDir)) { Remove-Item -Recurse -Force -LiteralPath $buildDir }
 
@@ -57,10 +58,23 @@ switch ($Backend) {
     }
 }
 
-Write-Host "Configuring $Backend -> $buildDir"
-Invoke-Native cmake $cmakeArgs
+# Our own changes to llama.cpp are in the source only during the build, so that the submodule stays clean.
+$patches = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'patches') -Filter *.patch | Sort-Object Name | ForEach-Object { $_.FullName })
+Undo-LlamaPatches $patches   # left over from an interrupted build
+try {
+    foreach ($p in $patches) {
+        if (-not (Test-LlamaPatch $p)) { throw "$(Split-Path -Leaf $p) does not fit this llama.cpp. Update the patch, or delete it if upstream has the change." }
+        Invoke-Native git @('-C', $SrcRoot, 'apply', $p)
+        Write-Host "Applied $(Split-Path -Leaf $p)"
+    }
 
-Write-Host "Building $Backend"
-Invoke-Native cmake @('--build', $buildDir, '--config', 'Release', '--parallel')
+    Write-Host "Configuring $Backend -> $buildDir"
+    Invoke-Native cmake $cmakeArgs
+
+    Write-Host "Building $Backend"
+    Invoke-Native cmake @('--build', $buildDir, '--config', 'Release', '--parallel')
+} finally {
+    Undo-LlamaPatches $patches
+}
 
 Write-Host "Done. Binaries: $buildDir\bin"

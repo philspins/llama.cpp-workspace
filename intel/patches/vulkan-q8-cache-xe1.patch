@@ -1,0 +1,15 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 4dff192e0..1a5b5a9ee 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -11549,8 +11549,8 @@ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const
+                                 v_sz <= ctx->device->properties.limits.maxStorageBufferRange &&
+                                 dequant_kv_sz <= kv_scratch_limit &&
+                                 (copy_dense_kv || (pack_fits(pack_k, k_nel / pack_div) && pack_fits(pack_v, v_nel / pack_div))) &&
+-                                // Intel Xe1 regresses, see PR 25494. F8 has no int8 FA path to lose.
+-                                (ctx->device->vendor_id != VK_VENDOR_ID_INTEL || xe_fa_rows_prefill ||
++                                // Intel Xe1 regresses without the xe prefill kernel, see PR 25494. F8 has no int8 FA path to lose.
++                                (ctx->device->vendor_id != VK_VENDOR_ID_INTEL || xe_fa_rows_prefill || (xe_fa_usage && !xe_fa_decode) ||
+                                  kv_f8 ||
+                                  (ctx->device->coopmat_support && ctx->device->architecture != vk_device_architecture::INTEL_XE1)) &&
+                                 // the F8 copy beats the cm2 decode callback at any reuse

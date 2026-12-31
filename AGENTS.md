@@ -4,8 +4,9 @@ AI-generated code is allowed. The user is 100% responsible for every line, howev
 
 These instructions apply to ggml-org/llama.cpp only. Forks are exempt.
 
-Layout: `llama.cpp/` is a Git submodule: upstream at a pinned release, without changes of ours, so paths in this
-file are relative to it. If the folder is empty, run `git submodule update --init`. Don't edit files in it. The workspace root holds this file plus the workspace's own folders: `nvidia\` and `intel\` (per
+Layout: `llama.cpp/` is a Git submodule: upstream at a pinned release, so paths in this file are relative to
+it. If the folder is empty, run `git submodule update --init`. Don't edit files in it: our own changes are patch
+files in `intel/patches/`, which `intel\build.ps1` applies for the build. The workspace root holds this file plus the workspace's own folders: `nvidia\` and `intel\` (per
 machine setup and tuning scripts) and `claude-local\` (running Claude Code against the local server).
 Build output goes in `build\` at the workspace root, outside `llama.cpp\`.
 

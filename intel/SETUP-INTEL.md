@@ -130,6 +130,7 @@ The workspace is upstream llama.cpp (the submodule `llama.cpp\`, at a pinned rel
 | `intel/launch-qwen.ps1` | server for Qwen4-35B-A3B-Unbound on the GPU (port 8080), `-Backend vulkan\|sycl` |
 | `intel/common.ps1` | finds VS / oneAPI / OpenVINO and loads their environments into PowerShell |
 | `intel/build.ps1` | builds a backend: `-Backend sycl\|openvino\|vulkan\|cpu` |
+| `intel/patches/` | our changes to llama.cpp (Vulkan), applied by `build.ps1` during the build |
 | `scripts/download-models.ps1` | downloads the GGUF models to `C:\models` (shared with `nvidia/`; model list in `scripts/models.ps1`) |
 | `scripts/watch-downloads.ps1` | live progress of any download into `C:\models` |
 | `intel/run.ps1` | runs server / cli / bench on a chosen backend and device |
@@ -145,6 +146,10 @@ The workspace is upstream llama.cpp (the submodule `llama.cpp\`, at a pinned rel
 Then rebuild (`-Clean` recommended), re-check the OpenVINO version pinned in
 `llama.cpp/.devops/openvino.Dockerfile`, test, and commit the new version. Our SYCL patch for BF16 depthwise
 convolutions is gone: upstream fixed that crash (#34391). Not tested on the laptop yet.
+
+If `build.ps1` says that a patch in `intel/patches/` does not fit, check whether upstream has the change now: delete the
+patch if so, else redo it. Since b13718 llama.cpp reads only the attention rows it needs, which was slower on the Arc 140T:
+set `$env:LLAMA_KV_ROWS_DISABLE = '1'` before starting the server, or measure again (WORKLOG.md, 2026-12-27).
 
 ## 5. Build
 
@@ -268,16 +273,23 @@ one slot, and speculative decoding with `ngram-mod` plus the model's own MTP lay
 | | Reading, empty / 16K deep | Writing, empty / 16K deep |
 |---|---|---|
 | Vulkan, f16 cache | 322 / 231 | 15.4 / 13.6 |
-| Vulkan, q8_0 cache | 335 / 71 | 14.9 / 12.5 |
+| Vulkan, q8_0 cache (with the local patch of 2026-12-27) | 335 / 255 | 14.9 / 12.8 |
 | SYCL, q8_0 cache | 163 / 147 | 4.2 / 3.8 |
 
 `-Spec both` then writes new code about 1.5x faster (14.8 -> 21.9) and repeated text such as file edits up to about 4x
 faster, and reads about 13% slower. The MTP layer takes ~760 MiB of GPU memory. With a full 32K context the peak was 18176 of
-18343 MiB, so close browsers and other apps that use the GPU, or use `-Spec ngram`. For a 48K context use `-Spec none -Ctx 49152`.
+18343 MiB, so close browsers and other apps that use the GPU, or use `-Spec ngram`.
 `-Backend sycl` runs without speculative decoding by default, because the MTP layer does not fit there.
 
+**For a 48K context use `-CacheType q8_0 -Ctx 49152`.** It needs the same GPU memory as 32K with f16, keeps speculative decoding, and
+writes about 10% slower. A 47K-token prompt takes about 3.5 minutes to read.
+
+**Several conversations:** when another one starts, the server keeps the old one in RAM (~0.7-1.1 GB for a long one), so going back to it takes
+a second instead of minutes. `-CacheRam` (default 2048 MiB) limits that. Builds from before 2026-12-27 crash at this point: rebuild with
+`.\intel\build.ps1 -Backend vulkan`.
+
 **Set the Windows power mode to "Best power efficiency"** (Settings > System > Power). "Best performance" made this model
-read 13-34% slower and write 9-21% slower. All tests are in [WORKLOG.md](WORKLOG.md) (2026-12-26).
+read 13-34% slower and write 9-21% slower. All tests are in [WORKLOG.md](WORKLOG.md) (2026-12-26 and 2026-12-27).
 
 To measure again after a driver, model or llama.cpp update:
 
