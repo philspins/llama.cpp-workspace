@@ -3,15 +3,15 @@
 
 $ModelsDir = if ($env:LLAMA_MODELS_DIR) { $env:LLAMA_MODELS_DIR } else { 'C:\models' }
 
-# Full path of a model file, by file name: in $ModelsDir itself or in a folder there. If the file is missing,
-# the path directly in $ModelsDir, for the caller's "Missing ..." message.
-function Get-ModelPath([string]$Name) {
-    $flat = Join-Path $ModelsDir $Name
-    if (Test-Path -LiteralPath $flat) { return $flat }
-    $dirs = @(Get-ChildItem -LiteralPath $ModelsDir -Directory -ErrorAction SilentlyContinue | Sort-Object Name)
-    foreach ($d in $dirs) {
-        $p = Join-Path $d.FullName $Name
-        if (Test-Path -LiteralPath $p) { return $p }
+# Full path of a model file, by file name: in $ModelsDir itself or in a folder there. With several names, the
+# first one that exists. If none does, the first name directly in $ModelsDir, for the caller's "Missing ..." message.
+function Get-ModelPath([string[]]$Name) {
+    $dirs = @($ModelsDir) + @(Get-ChildItem -LiteralPath $ModelsDir -Directory -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { $_.FullName })
+    foreach ($n in $Name) {
+        foreach ($d in $dirs) {
+            $p = Join-Path $d $n
+            if (Test-Path -LiteralPath $p) { return $p }
+        }
     }
-    $flat
+    Join-Path $ModelsDir $Name[0]
 }

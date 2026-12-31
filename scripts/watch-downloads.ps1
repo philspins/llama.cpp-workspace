@@ -39,7 +39,7 @@ $root = (Resolve-Path -LiteralPath $root).Path.TrimEnd('\')
 # Catalogue: leaf name -> full size and a label.
 $known = @{}
 foreach ($m in $Models) {
-    foreach ($f in $m.Files) { $known[(Split-Path $f.Path -Leaf)] = @{ Size = [double]$f.Size; Label = "[$($m.Tags[0])] $(Split-Path $f.Path -Leaf)" } }
+    foreach ($f in $m.Files) { $leaf = if ($f.As) { $f.As } else { Split-Path $f.Path -Leaf }; $known[$leaf] = @{ Size = [double]$f.Size; Label = "[$($m.Tags[0])] $leaf" } }
 }
 $partialExt = '\.(incomplete|part|partial|download|crdownload)$'
 

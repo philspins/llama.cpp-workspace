@@ -6,13 +6,13 @@
 
 .DESCRIPTION
   Each model runs with the same arguments its launcher would use (launch-qwen.ps1, launch-muse.ps1,
-  launch-flint.ps1, launch-loyal.ps1, via their -PrintArgs switch). Where nvidia\tune-models.ps1 has saved tuned
+  launch-inkling.ps1, launch-loyal.ps1, via their -PrintArgs switch). Where nvidia\tune-models.ps1 has saved tuned
   settings (tune-results\<model>-best.json), those are used instead of the launcher defaults. The
   arguments go into a preset file (nvidia\router\models.ini) that llama-server reads at start.
 
   Only one big model fits in 12 GB. The router keeps at most -ModelsMax models loaded and, before it
   loads one, unloads idle ones until the new one fits with -MarginMiB of VRAM to spare. A switch
-  costs a model load (Qwen4 and Flint take the longest). The prompt cache (all models except small,
+  costs a model load (Qwen4 takes the longest). The prompt cache (all models except small,
   -NoCache turns it off) saves most of the reading after it: a model gets back the conversations it
   had before, and scripts\prompt-cache.ps1 watch learns what new Claude Code sessions share and loads
   it when the model starts. A model still reads what it has not seen yet, so the first switch within a
@@ -27,14 +27,14 @@
   too. It is in the default list once that build exists.
 
 .EXAMPLE
-  .\nvidia\serve-models.ps1                       # qwen4, muse, flint, loyal (if built), small; qwen4 loaded at start
+  .\nvidia\serve-models.ps1                       # qwen4, muse, inkling, loyal (if built), small; qwen4 loaded at start
   .\nvidia\serve-models.ps1 -Models muse,qwen4 -Default muse
   .\nvidia\serve-models.ps1 -Settings @{ muse = @{ Spec = 'ngram'; Ctx = 131072 } }   # launcher parameters per model
   .\nvidia\serve-models.ps1 -PresetOnly           # write the preset file and show it, start nothing
 #>
 param(
-    # Default: qwen4, muse, flint, loyal (when the patched build exists), small.
-    [ValidateSet('qwen4', 'muse', 'flint', 'loyal', 'small')][string[]]$Models = @(),
+    # Default: qwen4, muse, inkling, loyal (when the patched build exists), small. flint still works by name, once downloaded.
+    [ValidateSet('qwen4', 'muse', 'inkling', 'flint', 'loyal', 'small')][string[]]$Models = @(),
     # Model loaded at start. '' = none (the first request loads one).
     [string]$Default = 'qwen4',
     # Launcher parameters per model, on top of the tuned settings: @{ muse = @{ Ctx = 32768 } }.
@@ -61,12 +61,12 @@ param(
 
 . "$PSScriptRoot\common.ps1"
 
-$launchers = @{ qwen4 = 'launch-qwen.ps1'; muse = 'launch-muse.ps1'; flint = 'launch-flint.ps1'; loyal = 'launch-loyal.ps1' }
-$tunedNames = @{ qwen4 = 'qwen'; muse = 'muse'; flint = 'flint'; loyal = 'loyal' }
+$launchers = @{ qwen4 = 'launch-qwen.ps1'; muse = 'launch-muse.ps1'; inkling = 'launch-inkling.ps1'; flint = 'launch-flint.ps1'; loyal = 'launch-loyal.ps1' }
+$tunedNames = @{ qwen4 = 'qwen'; muse = 'muse'; inkling = 'inkling'; flint = 'flint'; loyal = 'loyal' }
 $exe = Find-LlamaExe 'llama-server'
 $canLoyal = Test-LoyalBuild $exe
 if (-not $Models) {
-    $Models = @('qwen4', 'muse', 'flint') + @(if ($canLoyal) { 'loyal' }) + @('small')
+    $Models = @('qwen4', 'muse', 'inkling') + @(if ($canLoyal) { 'loyal' }) + @('small')
     if (-not $canLoyal) { Write-Host 'Loyal left out: it needs the patched build (.\nvidia\build-loyal.ps1).' }
 } elseif ($Models -contains 'loyal' -and -not $canLoyal) {
     throw "Loyal needs the patched llama-server (.\nvidia\build-loyal.ps1); $exe has no Loyal patch."
@@ -75,7 +75,7 @@ if ($Default -and $Models -notcontains $Default) { throw "-Default $Default is n
 
 # RAM for conversations. Qwen4 and Flint keep their experts in RAM, so they get less. Loyal needs ~4 GiB
 # for one full 128K context.
-$cacheRam = @{ qwen4 = 4096; flint = 4096; muse = 8192; loyal = 8192 }
+$cacheRam = @{ qwen4 = 4096; flint = 4096; inkling = 8192; muse = 8192; loyal = 8192 }
 
 # The router sets these itself for each model.
 $routerOwned = 'host', 'port', 'alias', 'a'
@@ -102,7 +102,7 @@ $out = @('version = 1', '', '; Written by nvidia\serve-models.ps1. Run it again 
 $cacheNames = @{}
 foreach ($m in $Models) {
     if ($m -eq 'small') {
-        $small = Join-Path $ModelsDir 'Qwen3.5-2B-Q4_0.gguf'
+        $small = Get-ModelPath 'Qwen3.5-2B-Q4_0.gguf'
         if (-not (Test-Path -LiteralPath $small)) { throw "Missing $small - run .\scripts\download-models.ps1 -Only small (or leave 'small' out of -Models)" }
         # CPU only (-dev none: no VRAM at all), no thinking: background requests want a quick answer.
         $out += '[small]'

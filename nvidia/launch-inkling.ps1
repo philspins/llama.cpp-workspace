@@ -10,7 +10,7 @@
   Effort levels none to max all work with the GGUF's own chat template.
 
 .EXAMPLE
-  .\nvidia\launch-inkling.ps1                           # 128K context, DSpark drafter, images on
+  .\nvidia\launch-inkling.ps1                           # 128K context, prompt lookup, images on (the tuned settings)
   .\nvidia\launch-inkling.ps1 -Spec none -CpuMoeLayers 2
 #>
 param(
@@ -19,18 +19,18 @@ param(
     [int]$Port = 8080,
     [int]$GpuLayers = 99,
     # Layers (from the first) whose experts stay in RAM (--n-cpu-moe).
-    [int]$CpuMoeLayers = 4,
+    [int]$CpuMoeLayers = 5,
     [int]$Parallel = 1,
     # 0 = llama.cpp default.
     [int]$Threads = 16,
     [int]$ThreadsBatch = 24,
     [string]$CpuMask = '0xFFFF',
     [string]$CpuMaskBatch = '0xFFFFFFFF',
-    [int]$UBatch = 256,
+    [int]$UBatch = 512,
     [ValidateSet('q8_0', 'q4_0', 'f16')][string]$CacheType = 'q8_0',
     [string]$ListenHost = '0.0.0.0',
     # dspark = the DSpark draft model (-DraftModel), dflash2 = a DFlash2 one, ngram = prompt lookup.
-    [ValidateSet('none', 'dspark', 'dflash2', 'ngram', 'dspark+ngram', 'dflash2+ngram')][string]$Spec = 'dspark',
+    [ValidateSet('none', 'dspark', 'dflash2', 'ngram', 'dspark+ngram', 'dflash2+ngram')][string]$Spec = 'ngram',
     [string]$DraftModel = '',
     [int]$SpecDraftMax = 2,
     # f16 = the vision projector on the CPU. none = text only.
@@ -52,10 +52,10 @@ param(
 . "$PSScriptRoot\common.ps1"
 $inv = [Globalization.CultureInfo]::InvariantCulture
 
-$model = if ($ModelPath) { $ModelPath } else { Join-Path $ModelsDir 'Inkling-2-Mini-Uncensored-Ortho-GSQ-RCO-Q2_K_XL.gguf' }
+$model = if ($ModelPath) { $ModelPath } else { Get-ModelPath 'Inkling-2-Mini-Uncensored-Ortho-GSQ-RCO-Q2_K_XL.gguf' }
 $useDraft = $Spec -match '^(dspark|dflash2)'
-$draft = if ($DraftModel) { $DraftModel } else { Join-Path $ModelsDir 'dspark-Inkling-2-Mini-Q8_0.gguf' }
-$mmproj = if ($MmprojPath) { $MmprojPath } else { Join-Path $ModelsDir 'mmproj-Inkling-2-Mini-Uncensored-F16.gguf' }
+$draft = if ($DraftModel) { $DraftModel } else { Get-ModelPath 'dspark-Inkling-2-Mini-Q8_0.gguf' }
+$mmproj = if ($MmprojPath) { $MmprojPath } else { Get-ModelPath 'mmproj-Inkling-2-Mini-Uncensored-F16.gguf' }
 foreach ($f in @($model) + @(if ($useDraft) { $draft }) + @(if ($Vision -ne 'none') { $mmproj })) { if (-not (Test-Path -LiteralPath $f)) { throw "Missing $f" } }
 $exe = Find-LlamaExe 'llama-server'
 if (-not $PrintArgs) { Show-Gpu }

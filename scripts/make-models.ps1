@@ -6,6 +6,12 @@
   flint-merged  Flint UD-Q4_K_XL with the refusal-removal adapter baked in: 72 t/s against 30 with the adapter loaded.
   defiant-outq8 Defiant 9B Q6_K with a Q8_0 output layer instead of BF16: 0.95 GB less VRAM.
 
+  Two more files we tested, without a target here:
+  - Flint Q3 merged: scripts\merge-lora.py with base flint-v1.1-UD-Q3_K_XL.gguf, 6 rounds and the Q4 file as source.
+    SHA-256 83e11c1ab18f5a51282d77986ec9f0491c289025713063c6635ba66345f5b95a
+  - MTPv6 as a separate drafter: llama-quantize --allow-requantize v6-full.gguf (below) to Q8_0.
+    SHA-256 664cf8ca545176f49e41efdf7f4360f8cee0b2ea82196205aedb59c7d61fe4ea
+
   Python needs numpy, and for qwen4-mtpv6 also torch, transformers, safetensors and sentencepiece.
 
 .EXAMPLE
@@ -56,7 +62,7 @@ switch ($Name) {
         $out2 = $out -replace '-00001-of-', '-00002-of-'
         $tmp = Join-Path (Split-Path -Parent $out) 'build-mtpv6'
         New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-        foreach ($f in 'config.json', 'generation_config.json', 'tokenizer_config.json', 'model-mtp-bf16.safetensors') { Copy-Item -LiteralPath (Join-Path $src $f) -Destination $tmp }
+        foreach ($f in 'config.json', 'generation_config.json', 'tokenizer_config.json', 'tokenizer.json', 'model-mtp-bf16.safetensors') { Copy-Item -LiteralPath (Join-Path $src $f) -Destination $tmp }
         # The index lists the whole model; keep the MTP file only.
         Invoke-Native $Python @('-I', '-c', "import json,sys; d=json.load(open(sys.argv[1])); d['weight_map']={k:v for k,v in d['weight_map'].items() if v=='model-mtp-bf16.safetensors'}; json.dump(d,open(sys.argv[2],'w'),indent=1)",
                                 (Join-Path $src 'model.safetensors.index.json'), (Join-Path $tmp 'model.safetensors.index.json'))
@@ -66,7 +72,7 @@ switch ($Name) {
         Invoke-Native $quantize @('--allow-requantize', '--pure', "$tmp\v6-full.gguf", "$tmp\v6-q4k.gguf", 'Q4_K') | Select-Object -Last 2
         Invoke-Native $Python @('-I', "$PSScriptRoot\gguf-splice.py", $part1, "$tmp\v6-q4k.gguf", $out, 'blk.40.')
         if (-not (Test-Path -LiteralPath $out2)) { New-Item -ItemType HardLink -Path $out2 -Target $part2 | Out-Null }
-        Test-Result $out '@QWEN@'
+        Test-Result $out '280f4a365422511708d6f7ad5cfa8275a5cabea32901d2d3d9c43aac05777967'
         Remove-Item -LiteralPath $tmp -Recurse
     }
     'flint-merged' {

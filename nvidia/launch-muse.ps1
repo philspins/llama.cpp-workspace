@@ -81,12 +81,12 @@ param(
 
 . "$PSScriptRoot\common.ps1"
 
-$model = if ($ModelPath) { $ModelPath } else { Join-Path $ModelsDir 'Muse-Glimmer-1.5-30B-Uncensored-RCO-9800M-IQ2_XXS_RL.gguf' }
+$model = if ($ModelPath) { $ModelPath } else { Get-ModelPath 'Muse-Glimmer-1.5-30B-Uncensored-RCO-9800M-IQ2_XXS_RL.gguf' }
 if (-not (Test-Path -LiteralPath $model)) { throw "Missing $model - run .\scripts\download-models.ps1 -Only muse" }
 $useDraft = $Spec -like 'dflash2*'
-$draft = if ($DraftModel) { $DraftModel } else { Join-Path $ModelsDir 'dflash-Muse-Glimmer-1.5-30B-Q4_0.gguf' }
+$draft = if ($DraftModel) { $DraftModel } else { Get-ModelPath 'dflash-Muse-Glimmer-1.5-30B-Q4_0.gguf', 'Glimmer-1.5-30B-DFlash2-309MiB-stock-IQ2_XXS.gguf' }
 if ($useDraft -and -not (Test-Path -LiteralPath $draft)) { throw "Missing $draft - run .\scripts\download-models.ps1 -Only muse-draft (or use -Spec ngram)" }
-$mmproj = if ($MmprojPath) { $MmprojPath } else { Join-Path $ModelsDir 'mmproj-Muse-Glimmer-1.5-30B-Uncensored-F16.gguf' }
+$mmproj = if ($MmprojPath) { $MmprojPath } else { Get-ModelPath 'mmproj-Muse-Glimmer-1.5-30B-Uncensored-F16.gguf' }
 if ($Vision -ne 'none' -and -not (Test-Path -LiteralPath $mmproj)) { throw "Missing $mmproj - run .\scripts\download-models.ps1 -Only muse-mmproj (or use -Vision none)" }
 $template = Join-Path (Split-Path -Parent $PSScriptRoot) 'claude-local\muse-chat-template.jinja'
 $exe = Find-LlamaExe 'llama-server'

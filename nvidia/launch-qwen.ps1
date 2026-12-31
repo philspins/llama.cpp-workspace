@@ -41,7 +41,8 @@
   .\nvidia\launch-qwen.ps1 -Extra '--temp','0.6'
 #>
 param(
-    # Part 1 of the model. Default: the RCO-IQ3_S download in the models folder. Part 2 must sit next to
+    # Part 1 of the model. Default: the RCO-IQ3_S download, or the version with the
+    # MTPv6 drafter (scripts\make-models.ps1) if only that is there. Part 2 must sit next to
     # it with the same name ending in -00002-of-00002.gguf.
     [string]$ModelPath = '',
     [int]$Ctx = 180224,
@@ -109,9 +110,9 @@ param(
 
 . "$PSScriptRoot\common.ps1"
 
-$model = if ($ModelPath) { $ModelPath } else { Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00001-of-00002.gguf' }
-$part2 = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00002-of-00002.gguf'
-$engramQ8 = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-engram-Q8_0.gguf_file'
+$model = if ($ModelPath) { $ModelPath } else { Get-ModelPath 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00001-of-00002.gguf', 'Qwen4-35B-A3B-Unbound-MTPv6-RCO-IQ3_S-00001-of-00002.gguf' }
+$part2 = Get-ModelPath 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00002-of-00002.gguf', 'Qwen4-35B-A3B-Unbound-MTPv6-RCO-IQ3_S-00002-of-00002.gguf'
+$engramQ8 = Get-ModelPath 'Qwen4-35B-A3B-Unbound-engram-Q8_0.gguf_file'
 if (-not (Test-Path -LiteralPath $model)) { throw "Missing $model - run .\scripts\download-models.ps1 -Only moe" }
 if ($Engram -eq 'q8') {
     if (-not (Test-Path -LiteralPath $engramQ8) -or (Get-Item -LiteralPath $engramQ8).Length -ne 21760487616) {
@@ -121,7 +122,7 @@ if ($Engram -eq 'q8') {
     throw "Missing $part2 - run .\scripts\download-models.ps1 -Only moe"
 }
 if ($Vision -ne 'none') {
-    $mmproj = Join-Path $ModelsDir @{ q8 = 'mmproj-Q8_0.gguf'; bf16 = 'mmproj-BF16.gguf' }[$Vision]
+    $mmproj = Get-ModelPath @{ q8 = 'mmproj-Q8_0.gguf'; bf16 = 'mmproj-BF16.gguf' }[$Vision]
     $mmprojSize = @{ q8 = 614194752; bf16 = 902822592 }[$Vision]
     if (-not (Test-Path -LiteralPath $mmproj) -or (Get-Item -LiteralPath $mmproj).Length -ne $mmprojSize) {
         throw "Missing or incomplete $mmproj - run .\scripts\download-models.ps1 -Only mmproj-$Vision"

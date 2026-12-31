@@ -74,9 +74,9 @@ param(
 
 . "$PSScriptRoot\common.ps1"
 
-$model = if ($ModelPath) { $ModelPath } else { Join-Path $ModelsDir 'loyal-6gb.gguf' }
+$model = if ($ModelPath) { $ModelPath } else { Get-ModelPath 'loyal-6gb.gguf' }
 if (-not (Test-Path -LiteralPath $model)) { throw "Missing $model - run .\scripts\download-models.ps1 -Only loyal" }
-$mmproj = if ($MmprojPath) { $MmprojPath } else { Join-Path $ModelsDir 'mmproj-F16.gguf' }
+$mmproj = if ($MmprojPath) { $MmprojPath } else { Get-ModelPath 'mmproj-F16.gguf' }
 if ($Vision -ne 'none' -and -not (Test-Path -LiteralPath $mmproj)) { throw "Missing $mmproj - run .\scripts\download-models.ps1 -Only loyal-mmproj (or use -Vision none)" }
 if (-not $ServerExe) { $ServerExe = Get-LoyalExe }
 if (-not $ServerExe -or -not (Test-Path -LiteralPath $ServerExe)) { throw "No patched llama-server - run .\nvidia\build-loyal.ps1" }

@@ -77,9 +77,9 @@ param(
 
 . "$PSScriptRoot\common.ps1"
 
-$model = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00001-of-00002.gguf'
-$part2 = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00002-of-00002.gguf'
-$engramQ8 = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-engram-Q8_0.gguf_file'
+$model = Get-ModelPath 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00001-of-00002.gguf'
+$part2 = Get-ModelPath 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00002-of-00002.gguf'
+$engramQ8 = Get-ModelPath 'Qwen4-35B-A3B-Unbound-engram-Q8_0.gguf_file'
 if (-not (Test-Path -LiteralPath $model)) { throw "Missing $model - run .\scripts\download-models.ps1 -Only uncensored" }
 if ($Engram -eq 'q8') {
     if (-not (Test-Path -LiteralPath $engramQ8) -or (Get-Item -LiteralPath $engramQ8).Length -ne 21760487616) {

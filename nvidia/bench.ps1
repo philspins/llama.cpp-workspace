@@ -220,8 +220,8 @@ if ($Mode -eq 'server') {
 # =====================================================================================
 # sweep mode
 # =====================================================================================
-$model = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00001-of-00002.gguf'
-$part2 = Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00002-of-00002.gguf'
+$model = Get-ModelPath 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00001-of-00002.gguf', 'Qwen4-35B-A3B-Unbound-MTPv6-RCO-IQ3_S-00001-of-00002.gguf'
+$part2 = Get-ModelPath 'Qwen4-35B-A3B-Unbound-RCO-IQ3_S-00002-of-00002.gguf', 'Qwen4-35B-A3B-Unbound-MTPv6-RCO-IQ3_S-00002-of-00002.gguf'
 foreach ($f in $model, $part2) {
     if (-not (Test-Path -LiteralPath $f)) { throw "Missing $f - run .\scripts\download-models.ps1 -Only moe" }
 }

@@ -41,8 +41,8 @@ param(
 
 . "$PSScriptRoot\common.ps1"
 
-$model = if ($ModelPath) { $ModelPath } else { Join-Path $ModelsDir 'Qwen3.5-9B-The-Defiant-Fable-Uncnr-Heretic-plusIQ-TOOLS-NEO-MAX-MTP-Q6_K-outQ8.gguf' }
-$mmproj = if ($MmprojPath) { $MmprojPath } else { Join-Path $ModelsDir 'mmproj-Qwen3.5-9B-The-Defiant-Fable-Uncnr-Heretic-F16.gguf' }
+$model = if ($ModelPath) { $ModelPath } else { Get-ModelPath 'Qwen3.5-9B-The-Defiant-Fable-Uncnr-Heretic-plusIQ-TOOLS-NEO-MAX-MTP-Q6_K-outQ8.gguf' }
+$mmproj = if ($MmprojPath) { $MmprojPath } else { Get-ModelPath 'mmproj-Qwen3.5-9B-The-Defiant-Fable-Uncnr-Heretic-F16.gguf' }
 foreach ($f in @($model) + @(if ($Vision -ne 'none') { $mmproj })) { if (-not (Test-Path -LiteralPath $f)) { throw "Missing $f" } }
 $exe = Find-LlamaExe 'llama-server'
 if (-not $PrintArgs) { Show-Gpu }

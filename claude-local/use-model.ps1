@@ -11,7 +11,7 @@
            server first, and run 'local' again after you start a different model.
            With nvidia\serve-models.ps1 (several models, loaded on demand) the rows of Claude Code's
            model menu are mapped to its models: -Opus, -Sonnet, -Fable, -Haiku (defaults qwen4,
-           muse, flint, small), plus one extra row, -Custom (default loyal). Pick a row with /model to switch. Haiku also serves Claude Code's
+           muse, inkling, small), plus one extra row, -Custom (default loyal). Pick a row with /model to switch. Haiku also serves Claude Code's
            background requests, so it should be a model that is always loaded (small, on the CPU).
   'remote' [address]  the same, but pointed at a llama-server on another computer. The address is an
            IP address or host name, optionally with a port (192.168.1.50 or 192.168.1.50:9000);
@@ -25,8 +25,8 @@
            uses that name and its context size; if you load another model in the app, run 'atomic'
            again (or give -Model). On another computer the app needs Settings -> Local API Server ->
            Remote access -> Local network, the address you use here in Settings -> Local API Server
-           -> Trusted Hosts, and a firewall rule for the port (atomic-chat\atomic-chat.ps1
-           enable-remote). Give -ApiKey if you set an API key in the app.
+           -> Trusted Hosts, and a firewall rule for the port.
+           Give -ApiKey if you set an API key in the app.
   'magnitude' [address]  the same, but pointed at Magnitude's Anthropic API (default dark-quasar.local,
            port 10100, path /inference/anthropic). Magnitude lists the models in its models folder
            and loads one on the first request (that can take a minute); this uses the only listed
@@ -63,7 +63,7 @@ param(
     # the server does not list is skipped. -Main is the model new sessions start on (default: -Opus).
     [string]$Opus = 'qwen4',
     [string]$Sonnet = 'muse',
-    [string]$Fable = 'flint',
+    [string]$Fable = 'inkling',
     [string]$Haiku = 'small',
     [string]$Custom = 'loyal',
     [string]$Main = '',
@@ -77,7 +77,7 @@ $DefaultRemote = 'dark-quasar.local'   # used by 'remote', 'atomic' and 'magnitu
 # Messages: path of the Anthropic API under the server root. Listed: what the model list contains.
 $NamedServers = @{
     atomic    = [pscustomobject]@{ Label = 'Atomic Chat'; Port = 1337; Messages = ''; Models = '/v1/models'; Listed = 'loaded'
-        Start = 'Start it: atomic-chat\atomic-chat.ps1 launch <host>'; NoModel = 'Load one in the app, or give -Model.' }
+        Start = 'Start the app on that computer.'; NoModel = 'Load one in the app, or give -Model.' }
     magnitude = [pscustomobject]@{ Label = 'Magnitude'; Port = 10100; Messages = '/inference/anthropic'; Models = '/inference/v1/models'; Listed = 'available'
         Start = 'Start the Magnitude server on that computer.'; NoModel = 'Put one in its models folder, or give -Model.' }
 }
@@ -120,7 +120,7 @@ $namedEnv = @('CLAUDE_CODE_MAX_CONTEXT_TOKENS', 'ANTHROPIC_CUSTOM_MODEL_OPTION',
 })
 # Names shown in Claude Code's model menu for the models the launchers serve (by their --alias).
 $FriendlyNames = @{
-    qwen4 = 'Qwen4 35B-A3B Unbound'; muse = 'Muse Glimmer 1.5 30B'; flint = 'Flint v1.1 40B-A2.5B'
+    qwen4 = 'Qwen4 35B-A3B Unbound'; muse = 'Muse Glimmer 1.5 30B'; inkling = 'Inkling 2 Mini 26B'; flint = 'Flint v1.1 40B-A2.5B'
     loyal = 'Loyal 6GB'; small = 'Qwen3.5 2B on CPU'
 }
 # Env keys from earlier versions of this script; removed on every switch.

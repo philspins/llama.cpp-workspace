@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $RepoRoot   = Split-Path -Parent $PSScriptRoot
 # The upstream llama.cpp tree, nested one level down so this workspace can hold its own folders.
 $SrcRoot    = Join-Path $RepoRoot 'llama.cpp'
-$ModelsDir  = if ($env:LLAMA_MODELS_DIR) { $env:LLAMA_MODELS_DIR } else { 'C:\models' }
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'scripts\model-path.ps1')   # $ModelsDir, Get-ModelPath
 
 $VsVarsCandidates = @(
     'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat',

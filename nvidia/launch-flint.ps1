@@ -98,12 +98,12 @@ param(
 . "$PSScriptRoot\common.ps1"
 
 $file = @{ q4 = 'flint-v1.1-UD-Q4_K_XL.gguf'; q3 = 'flint-v1.1-UD-Q3_K_XL.gguf' }[$Quant]
-$model = if ($ModelPath) { $ModelPath } else { Join-Path $ModelsDir $file }
+$model = if ($ModelPath) { $ModelPath } else { Get-ModelPath $file }
 if (-not (Test-Path -LiteralPath $model)) { throw "Missing $model - run .\scripts\download-models.ps1 -Only $(@{ q4 = 'flint'; q3 = 'flint-q3' }[$Quant])" }
-$lora = if ($LoraPath) { $LoraPath } else { Join-Path $ModelsDir 'Flint-v1.1-Uncensored-experimental-thinking-LoRA.gguf' }
+$lora = if ($LoraPath) { $LoraPath } else { Get-ModelPath 'Flint-v1.1-Uncensored-experimental-thinking-LoRA.gguf' }
 if ($LoraScale -ne 0 -and -not (Test-Path -LiteralPath $lora)) { throw "Missing $lora - run .\scripts\download-models.ps1 -Only flint-lora (or use -LoraScale 0)" }
 $useDraft = $Spec -like 'dflash2*'
-$draft = if ($DraftModel) { $DraftModel } else { Join-Path $ModelsDir 'Flint-DFlash2-Q8_0.gguf' }
+$draft = if ($DraftModel) { $DraftModel } else { Get-ModelPath 'Flint-DFlash2-Q8_0.gguf' }
 if ($useDraft -and -not (Test-Path -LiteralPath $draft)) { throw "Missing $draft - run .\scripts\download-models.ps1 -Only flint-draft" }
 if ($useDraft -and $MoeCacheFit) { throw '-MoeCacheFit does not run with -Spec dflash2. Use -Spec ngram, or give -CpuMoeLayers instead.' }
 $exe = Find-LlamaExe 'llama-server'

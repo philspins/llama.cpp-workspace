@@ -4,7 +4,7 @@
 
 $ErrorActionPreference = 'Stop'
 
-$ModelsDir = if ($env:LLAMA_MODELS_DIR) { $env:LLAMA_MODELS_DIR } else { 'C:\models' }
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'scripts\model-path.ps1')   # $ModelsDir, Get-ModelPath
 # Where install-llama.ps1 unpacks the prebuilt CUDA release (git-ignored).
 $PrebuiltDir = Join-Path $PSScriptRoot 'bin'
 

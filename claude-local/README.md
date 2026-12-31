@@ -52,7 +52,7 @@ computer that the server listens on `0.0.0.0` (`Get-NetTCPConnection -LocalPort 
 should not show `127.0.0.1`). Windows silently drops connections to a port nobody is listening on at
 that address, so a localhost-only server looks the same as a blocked port.
 
-**Atomic Chat.** `atomic [address]` points the repo at [Atomic Chat](../atomic-chat/)'s API
+**Atomic Chat.** `atomic [address]` points the repo at the Atomic Chat app's API
 (`http://dark-quasar.local:1337` by default), which also serves the Anthropic `/v1/messages`
 endpoint. Unlike llama-server, Atomic Chat picks the engine by model name, so `atomic` asks it which
 model is loaded and writes that name (and its context size, as `CLAUDE_CODE_MAX_CONTEXT_TOKENS`) into
@@ -72,7 +72,7 @@ under `network.allowedHosts` in `%USERPROFILE%\.magnitude\config.json` on that c
 otherwise), so either add it there or use the IP address: `magnitude 192.168.0.24 -ApiKey <key>`.
 
 **Model names and context size.** `local` and `remote` ask the running llama-server for its model
-name (its `--alias`, which the launchers in `nvidia\` set: `qwen4`, `muse`, `flint`, `loyal`) and its
+name (its `--alias`, which the launchers in `nvidia\` set: `qwen4`, `muse`, `inkling`, `loyal`) and its
 context size. Claude Code then shows that name and compacts the conversation before the context
 fills up. Without that it assumes a 1M-token window and only compacts after the server rejects a
 request. Start the server first, and run `local` again whenever you start a different model;
@@ -82,23 +82,23 @@ request. Start the server first, and run `local` again whenever you start a diff
 the menu's rows to them:
 
 ```powershell
-.\nvidia\serve-models.ps1                    # router: qwen4 (loaded), muse, flint, small
+.\nvidia\serve-models.ps1                    # router: qwen4 (loaded), muse, inkling, loyal, small
 .\claude-local\use-model.ps1 local -Repo $repo
-#   Opus -> qwen4, Sonnet -> muse, Fable -> flint, Haiku -> small (change with -Opus/-Sonnet/-Fable/-Haiku)
+#   Opus -> qwen4, Sonnet -> muse, Fable -> inkling, Haiku -> small (change with -Opus/-Sonnet/-Fable/-Haiku)
 ```
 
 Pick a row with `/model` (or the model menu in VS Code) and the server unloads the current model
 and loads that one on the next request. Each model keeps its launcher's settings (or the tuned ones
 from `nvidia\tune-models.ps1`). Things to know:
 
-- A switch takes a model load (up to a minute or two for Qwen4 and Flint) plus reading what the model has not
+- A switch takes a model load (up to a minute or two for Qwen4) plus reading what the model has not
   seen of the conversation. The prompt cache brings back what it had read before (see `nvidia\README.md`).
 - Claude Code also sends background requests (titles, summaries) to the Haiku row. `small`
   (Qwen3.5-2B on the CPU, no VRAM) stays loaded next to the big model, so those don't swap models.
 - Subagents such as Explore run on the Opus row's model, so they load it if you are on another row.
   Put the model you use most on Opus.
 - Claude Code has one context size for all rows; `use-model.ps1` sets the smallest of the mapped
-  models (Muse and Flint: 64K), so Qwen4 sessions compact earlier than they have to.
+  models, so Qwen4 sessions may compact earlier than they have to.
 - Loyal joins the router once `nvidia\build-loyal.ps1` has built the patched llama-server (check it
   with `nvidia\check-patched.ps1`). It gets the menu's extra row (`-Custom`, default `loyal`).
 

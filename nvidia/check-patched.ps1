@@ -85,7 +85,7 @@ $speedOk = $false
 # --- 1 and 2: Loyal ---
 if (-not $SkipLoyal) {
     $env:LLAMA_CUDA_BIN = $null
-    $hasVision = Test-Path -LiteralPath (Join-Path $ModelsDir 'mmproj-F16.gguf')
+    $hasVision = Test-Path -LiteralPath (Get-ModelPath 'mmproj-F16.gguf')
     $loyalArgs = @('-Ctx', '16384') + $(if (-not $hasVision) { @('-Vision', 'none') })
     Write-Host "`n[1] Loyal: starting ..."
     $w = Start-CheckServer 'launch-loyal.ps1' $loyalArgs (Join-Path $OutDir 'loyal')

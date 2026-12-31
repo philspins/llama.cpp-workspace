@@ -21,6 +21,10 @@ To update llama.cpp, run `install-llama.ps1` again. `nvidia\bin\VERSION.txt` sho
 `.\scripts\download-models.ps1` with no arguments lists all model tags; to watch a download, run
 `.\scripts\watch-downloads.ps1` in a second window (it shows any file growing in `C:\models`).
 
+Each model has its own folder in `C:\models` (or `$env:LLAMA_MODELS_DIR`), named after the main model, for example
+`C:\models\Qwen4-35B-A3B-Unbound`. The scripts look for a file by name in `C:\models` and in its first-level
+folders (`Get-ModelPath` in `scripts\model-path.ps1`), so a file may also lie directly in `C:\models`.
+
 ## Files
 
 | File | Purpose |
@@ -31,9 +35,11 @@ To update llama.cpp, run `install-llama.ps1` again. `nvidia\bin\VERSION.txt` sho
 | `bench.ps1` | tunes `launch-qwen.ps1`: `-Mode sweep` (server stopped) runs llama-bench over `-CpuMoeLayers`, `-UBatch`, `-Threads` and `-CacheType` and prints the fastest settings that fit `-ServerCtx`; `-Mode server` times real chat requests against the running server. Results in `bench-results\` |
 | `find-max-ctx.ps1` | finds the largest `-Ctx` that fits with given settings (default: the sweep's fastest) by starting the real server on port 8090 at candidate sizes and filling each context. Server stopped first |
 | `launch-flint.ps1` | serves Flint v1.1 (coding MoE) the way kingjones777's uncensored build does: Unsloth UD-Q4_K_XL, AtomicChat's adapter at 1.0, DFlash2 draft model plus prompt lookup. Download tags `flint`, `flint-lora`, `flint-draft` |
+| `launch-inkling.ps1` | serves Inkling 2 Mini 26B Uncensored (MoE, image input) with a few expert layers in RAM and prompt lookup. Download tags `inkling`, `inkling-mmproj` |
+| `launch-defiant.ps1` | serves Qwen3.5 9B The Defiant fully on the GPU. Tested, not used by the router (see `docs\model-evaluation-plan.md`). Download tag `defiant` |
 | `launch-loyal.ps1` | serves Loyal 6GB (ternary Qwen3.8-27B) fully on the GPU. Needs the patched server from `build-loyal.ps1`. Download tags `loyal`, `loyal-mmproj` (image input) |
 | `launch-muse.ps1` | serves Muse Glimmer 1.5 30B Uncensored (dense, image input) fully on the GPU, with its DFlash2 draft model and the vision projector on the CPU. Download tags `muse`, `muse-mmproj`, `muse-draft` |
-| `serve-models.ps1` | one llama-server in router mode for Qwen4, Muse, Flint, Loyal (with the patched build) and a small CPU model, each with its launcher's (or tuned) settings, loaded on demand by model name. Claude Code's model menu switches between them (see `claude-local\README.md`) |
+| `serve-models.ps1` | one llama-server in router mode for Qwen4, Muse, Inkling, Loyal (with the patched build) and a small CPU model, each with its launcher's (or tuned) settings, loaded on demand by model name. Claude Code's model menu switches between them (see `claude-local\README.md`) |
 | `build-loyal.ps1` | copies `nvidia\bin`'s llama.cpp release to `build\patched\bin` with `llama.dll` rebuilt from the same release plus the model-side part of Loyal 6GB's patch (the release's own kernels stay). Once `check-patched.ps1` passes every launcher uses it (`$env:LLAMA_CUDA_BIN` overrides). Needs VS 2022 C++ tools, not the CUDA Toolkit |
 | `check-patched.ps1` | checks that build: Loyal answers three questions (and reads an image), and Qwen4 runs as fast on it as on the release build |
 | `tune-models.ps1` | tunes `launch-flint.ps1`, `launch-loyal.ps1` and `launch-muse.ps1` on the real server (speed, VRAM, context sizes), then runs reasoning benchmarks (`evals\reason-eval.py`) on the tuned settings and on Qwen4 for comparison. Results in `tune-results\` |
@@ -95,7 +101,7 @@ To re-tune (another GPU, driver or model): `.\nvidia\bench.ps1` for speed, then
   read in files (see `claude-local\README.md`). At ~2,500 tokens/s the shared part of a new session is only
   worth seconds here. The bigger gain is `save` and `restore` around a restart or a model switch: a 144K-token
   conversation takes over a minute to read again. Expect a file of ~16 KB per token plus ~70 MiB per context checkpoint (measured: 475 MiB for 17K tokens, 1,153 MiB for 61K).
-- Router mode (`serve-models.ps1`) does this by itself for Qwen4, Muse, Flint and Loyal; `-NoCache` turns it off.
+- Router mode (`serve-models.ps1`) does this by itself for every model except the small one; `-NoCache` turns it off.
   A watcher per model (`prompt-cache.ps1 watch`) learns the shared part of new sessions and loads it when the model
   starts; it logs to `prompt-cache\claude-code.log` (Qwen4) or `claude-code-<model>.log`.
   Whole conversations stay in `prompt-cache\auto` across model switches and restarts (llama.cpp's experimental
@@ -106,9 +112,41 @@ To re-tune (another GPU, driver or model): `.\nvidia\bench.ps1` for speed, then
 - `evals\longctx-eval.py` checks whether a setting (q8_0 or f16 KV cache, a longer `-Ctx`, the engram table)
   loses details deep in the context: `python evals\longctx-eval.py --tokens 16000,64000,140000`.
 
+## The models of the router, and how to get them
+
+```powershell
+.\scripts\download-models.ps1 -Only moe,qwen4-mtp,qwen4-mtpv6-src,engram-q8,mmproj-q8   # Qwen4, two drafter sources, embedding table, images
+.\scripts\make-models.ps1 qwen4-mtpv6                                 # puts the MTPv6 drafter into Qwen4; Python packages: see the script
+.\scripts\download-models.ps1 -Only muse,muse-mmproj,muse-draft-small
+.\scripts\download-models.ps1 -Only inkling,inkling-mmproj
+.\scripts\download-models.ps1 -Only loyal,loyal-mmproj,small
+.\nvidia\build-loyal.ps1                                                 # for Loyal
+
+# Our tuned settings for 12 GB. Inkling: the launcher defaults.
+. .\scripts\model-path.ps1
+.\nvidia\serve-models.ps1 -Settings @{
+    qwen4 = @{ ModelPath = (Get-ModelPath 'Qwen4-35B-A3B-Unbound-MTPv6-RCO-IQ3_S-00001-of-00002.gguf'); MoeCacheFit = $true; MoeCacheMiB = 5500
+               Spec = 'mtp'; SpecDraftMax = 2; CacheType = 'q4_0'; UBatch = 2048; Extra = '--spec-draft-n-ubatch', '512' }
+    muse  = @{ DraftModel = (Get-ModelPath 'Glimmer-1.5-30B-DFlash2-309MiB-stock-IQ2_XXS.gguf'); Spec = 'dflash2+ngram'; SpecDraftMax = 2; Ctx = 131072; UBatch = 256; CacheType = 'q8_0'
+               Extra = '--spec-draft-sampling', 'probabilistic', '--spec-ngram-mod-n-match', '16', '--spec-ngram-mod-n-min', '32', '--spec-ngram-mod-n-max', '64' }
+    loyal = @{ Ctx = 131072; UBatch = 512; Spec = 'none'; CacheType = 'q8_0' }
+}
+```
+
+The router also reads such settings from `tune-results\<model>-best.json` (not in git), then plain `serve-models.ps1` is enough.
+
+`scripts\make-models.ps1` also has the recipes for the two other files we made and tested: `flint-merged` (Flint with
+AtomicChat's adapter merged in, 30 to 72 tokens/s) and `defiant-outq8`. `scripts\models.ps1` has every file we tested, with
+its source, revision and checksum, also those we did not keep. The results are in `docs\model-evaluation-plan.md`, the test
+scripts in `evals\model-eval\`.
+
+Inkling took the place of Flint in the router on 2026-12-31: 25 against 16 of 38 coding tests and 10 of 10 against 0 of 10
+facts found in a 118K-token context, at 76 instead of 70 tokens/s. To serve Flint again, download it and run
+`serve-models.ps1 -Models qwen4,muse,flint,loyal,small`.
+
 ## Flint v1.1, Loyal 6GB and Muse Glimmer 1.5
 
-Three candidates to compare with Qwen4. Get them ready, then let `tune-models.ps1` tune and test them:
+The first three candidates to compare with Qwen4 (Flint is no longer in the router). Get them ready, then let `tune-models.ps1` tune and test them:
 
 ```powershell
 .\scripts\download-models.ps1 -Only flint,flint-lora,flint-draft,loyal,loyal-mmproj   # ~25 GiB
@@ -128,8 +166,8 @@ Three candidates to compare with Qwen4. Get them ready, then let `tune-models.ps
   had TQ1_0 kernels since 2026-12-18), so it runs the other models too and Loyal can join
   `serve-models.ps1`. The presence penalty defaults to 0, not the card's 1.5,
   which changes code that has to be repeated exactly. Loyal has no vision projector of its own;
-  `-Vision f16` (the default) loads the stock Qwen3.8-27B one. It reads a printed number correctly;
-  nobody has measured how well a ternary Loyal reads harder images.
+  `-Vision f16` (the default) loads the stock Qwen3.8-27B one. It reads printed words, but often doubles a digit
+  of a number (7418 as 74188, 2 of 3 tries on 2026-12-31): don't use it to read numbers.
 - **Muse** (`launch-muse.ps1`) is dense: all 52 layers (9.1 GiB) on the GPU, plus the 1.5 GiB DFlash2
   draft model. Its KV cache is small (~7 KiB per token with q8_0), but the drafter leaves little VRAM;
   without it (`-Spec ngram`) there is room for much longer contexts. The 3.6 GiB vision projector

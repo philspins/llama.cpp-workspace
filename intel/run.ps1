@@ -26,8 +26,8 @@ param(
 . "$PSScriptRoot\common.ps1"
 
 $modelPath = switch ($Model) {
-    'big'   { Join-Path $ModelsDir 'Qwen3.8-27B-UD-IQ4_XS.gguf' }
-    'small' { Join-Path $ModelsDir 'Qwen3.5-2B-Q4_0.gguf' }
+    'big'   { Get-ModelPath 'Qwen3.8-27B-UD-IQ4_XS.gguf' }
+    'small' { Get-ModelPath 'Qwen3.5-2B-Q4_0.gguf' }
     default { $Model }
 }
 if (-not (Test-Path -LiteralPath $modelPath)) { throw "Model not found: $modelPath (run .\scripts\download-models.ps1 -Only dense,small)" }

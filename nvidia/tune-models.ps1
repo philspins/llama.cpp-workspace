@@ -403,7 +403,7 @@ function Invoke-FlintExtras {
 # --- reasoning eval ---
 function Invoke-Eval([string]$Model) {
     $c = if ($Model -eq 'qwen') {
-        @{ MoeCacheFit = $true; Spec = 'mtp'; SpecDraftMax = 2; ModelPath = (Join-Path $ModelsDir 'Qwen4-35B-A3B-Unbound-MTPv6-RCO-IQ3_S-00001-of-00002.gguf') }
+        @{ MoeCacheFit = $true; Spec = 'mtp'; SpecDraftMax = 2; ModelPath = (Get-ModelPath 'Qwen4-35B-A3B-Unbound-MTPv6-RCO-IQ3_S-00001-of-00002.gguf') }
     } else {
         $b = Read-Best $Model
         if (-not $b) { Write-Warning "$Model has no tuned settings yet ($Model-best.json); using the launcher defaults."; $b = @{} }

@@ -226,7 +226,7 @@ for an 8K KV cache and compute buffers (Q4_K_M at 15.4 GiB is too tight). If you
 context, use `UD-Q3_K_XL` (12.2 GiB). Q4_0 is used for the 2B because it is the format both the
 GPU and NPU paths support best.
 
-Models go to `C:\models` by default; set `$env:LLAMA_MODELS_DIR` to change that.
+Models go to `C:\models` by default, in a folder per model; set `$env:LLAMA_MODELS_DIR` to change that.
 
 ## 7. Run
 

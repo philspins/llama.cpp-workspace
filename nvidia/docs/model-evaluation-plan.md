@@ -5,7 +5,7 @@ The sections after Results are the plan as written before the tests.
 
 ## Results (2026-12-30)
 
-Raw data and scripts: `tune-results\model-eval-2026-12-29` (not in git). All at 128K context.
+Raw data: `tune-results\model-eval-2026-12-29` (not in git). Scripts: `evals\model-eval`. All at 128K context.
 
 | Model | Coding (19 tasks x 2) | Tool calls (19 x 2) | AIME | MMLU-Pro | Facts found at 16K / 64K / 118K | Speed |
 |---|---|---|---|---|---|---|
@@ -28,7 +28,8 @@ Raw data and scripts: `tune-results\model-eval-2026-12-29` (not in git). All at 
 - Small CPU model, 20 background requests: Qwen3.5-2B Q4_0 18/20, Qwen3.8-2B Q4_0 14/20, both about 0.4 s. Keep Qwen3.5.
 
 Decision by the rules of stage 4: Qwen4 stays the default and Muse is the choice for hard coding. Inkling RCO beats Flint
-and could replace it. Defiant, Inkling AD and Qwen3.8-2B are not worth adding.
+and took its place in the router on 2026-12-31. The files of the models that lost were deleted; `scripts\models.ps1` and
+`scripts\make-models.ps1` can get or make each of them again. Defiant, Inkling AD and Qwen3.8-2B are not worth adding.
 
 ## What we have
 
