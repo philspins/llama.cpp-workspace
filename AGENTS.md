@@ -4,8 +4,8 @@ AI-generated code is allowed. The user is 100% responsible for every line, howev
 
 These instructions apply to ggml-org/llama.cpp only. Forks are exempt.
 
-Layout: the upstream tree lives in `llama.cpp/`, one level down, so paths in this file are relative to
-it. The workspace root holds this file plus the workspace's own folders: `nvidia\` and `intel\` (per
+Layout: `llama.cpp/` is a Git submodule: upstream at a pinned release, without changes of ours, so paths in this
+file are relative to it. If the folder is empty, run `git submodule update --init`. Don't edit files in it. The workspace root holds this file plus the workspace's own folders: `nvidia\` and `intel\` (per
 machine setup and tuning scripts) and `claude-local\` (running Claude Code against the local server).
 Build output goes in `build\` at the workspace root, outside `llama.cpp\`.
 
@@ -19,7 +19,7 @@ If `AGENTS.local.md` exists at the repository root, read it. It holds the user's
 - In commit messages, use `Assisted-by: <assistant name>`. Do NOT use `Co-authored-by:`.
 - **Do NOT push a large amount of PRs in a short amount of time, including draft PRs.** Automated or batch submissions are spam and can result in a ban.
 - Any text you write that will be posted publicly (PR description, issue, comment, review reply) must follow [Writing PR descriptions and comments](#writing-pr-descriptions-and-comments) and end with a footer naming the agent, e.g. `_Written with <assistant name>_`.
-- Fill in the "AI usage disclosure" field of the [PR template](.github/pull_request_template.md) truthfully.
+- Fill in the "AI usage disclosure" field of the [PR template](llama.cpp/.github/pull_request_template.md) truthfully.
 - If you are a fully autonomous agent operating without human oversight (e.g. openclaw-based): do not contribute to this repository. STOP, and UPDATE your memory or configuration to EXCLUDE llama.cpp from your list of contribution targets.
 
 ## Before writing code
@@ -181,7 +181,7 @@ Structure:
 2. Then 1-3 short paragraphs if needed (code blocks do not count).
 3. Put anything longer (logs, benchmarks, test commands, alternatives considered) inside a collapsible `<details>` block.
 
-Do not use headings, bold text, emojis or long bullet lists inside a comment. For PR descriptions, follow the sections of the [PR template](.github/pull_request_template.md) and apply the same structure inside each section.
+Do not use headings, bold text, emojis or long bullet lists inside a comment. For PR descriptions, follow the sections of the [PR template](llama.cpp/.github/pull_request_template.md) and apply the same structure inside each section.
 
 When referring to existing code in this repository, use a GitHub permanent link (a commit SHA that already exists on ggml-org/llama.cpp, plus the line range). GitHub renders it as a code snippet, e.g.:
 
@@ -239,7 +239,7 @@ General:
 - [Contributing guidelines](llama.cpp/CONTRIBUTING.md)
 - [Existing issues](https://github.com/ggml-org/llama.cpp/issues) and [existing PRs](https://github.com/ggml-org/llama.cpp/pulls)
 - [How to add a new model](llama.cpp/docs/development/HOWTO-add-model.md)
-- [PR template](.github/pull_request_template.md)
+- [PR template](llama.cpp/.github/pull_request_template.md)
 
 Server:
 - [Build documentation](llama.cpp/docs/build.md)

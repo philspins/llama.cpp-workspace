@@ -17,7 +17,9 @@ CUDA release, so no compiler or CUDA Toolkit is needed. Models are downloaded wi
 .\nvidia\launch-qwen.ps1               # OpenAI-compatible server + web UI on port 8080, all network addresses
 ```
 
-To update llama.cpp, run `install-llama.ps1` again. `nvidia\bin\VERSION.txt` shows the installed tag.
+To update llama.cpp, run `install-llama.ps1` again. `nvidia\bin\VERSION.txt` shows the installed tag. Then
+`.\scripts\update-llama.ps1` moves the source in `llama.cpp\` (a Git submodule) to the same release. Only
+`scripts\make-models.ps1` and source builds need the source; `git submodule update --init` gets it in a fresh clone.
 `.\scripts\download-models.ps1` with no arguments lists all model tags; to watch a download, run
 `.\scripts\watch-downloads.ps1` in a second window (it shows any file growing in `C:\models`).
 

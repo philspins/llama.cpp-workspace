@@ -33,6 +33,7 @@ param(
 . (Join-Path (Split-Path -Parent $PSScriptRoot) 'nvidia\common.ps1')
 $root = Split-Path -Parent $PSScriptRoot
 $quantize = Find-LlamaExe 'llama-quantize'
+if (-not (Test-Path -LiteralPath (Join-Path $root 'llama.cpp\convert_hf_to_gguf.py'))) { throw 'llama.cpp is empty - run git submodule update --init' }
 
 function Get-Source([string]$File, [string]$Tag) {
     $p = Get-ModelPath $File

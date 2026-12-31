@@ -114,12 +114,14 @@ cd vcpkg
 ## 4. Get the source
 
 ```powershell
-git clone https://github.com/philspins/llama.cpp-workspace.git C:\Users\<you>\code\llama.cpp-workspace
+git clone --recurse-submodules https://github.com/philspins/llama.cpp-workspace.git C:\Users\<you>\code\llama.cpp-workspace
 cd C:\Users\<you>\code\llama.cpp-workspace
-git remote add upstream https://github.com/ggml-org/llama.cpp.git
 ```
 
-The workspace is upstream llama.cpp plus these files:
+In a clone from before 2026-12-31, or one made without `--recurse-submodules`, run `git pull` and then
+`git submodule update --init`.
+
+The workspace is upstream llama.cpp (the submodule `llama.cpp\`, at a pinned release) plus these files:
 
 | File | Purpose |
 |---|---|
@@ -136,20 +138,13 @@ The workspace is upstream llama.cpp plus these files:
 
 ### Updating to the latest upstream llama.cpp later
 
-The workspace has no shared git history with upstream, so update by overlaying upstream's tree:
-
-```bash
-# Git Bash, from the workspace root, on a clean working tree
-git fetch --depth 1 upstream master
-comm -23 <(git ls-tree -r --name-only HEAD | sort) <(git ls-tree -r --name-only upstream/master | sort) \
-  | grep -vE '^(intel/|nvidia/)' > /tmp/stale.txt
-git rm -q --pathspec-from-file=/tmp/stale.txt     # files upstream deleted
-git checkout upstream/master -- .                  # everything else
-git status                                         # review, rebuild, test, then commit
+```powershell
+.\scripts\update-llama.ps1 -Tag b13732      # any release from https://github.com/ggml-org/llama.cpp/releases
 ```
 
-Then rebuild (`-Clean` recommended) and re-check the OpenVINO version pinned in
-`.devops/openvino.Dockerfile`.
+Then rebuild (`-Clean` recommended), re-check the OpenVINO version pinned in
+`llama.cpp/.devops/openvino.Dockerfile`, test, and commit the new version. Our SYCL patch for BF16 depthwise
+convolutions is gone: upstream fixed that crash (#34391). Not tested on the laptop yet.
 
 ## 5. Build
 

@@ -135,7 +135,7 @@ effective bandwidth, so the quant type isn't the bottleneck.
   as supported only for F32/F16 kernels with F32 input/output, matching the kernel's assert. The
   probe then disables the fused conv and qwen4exp uses its im2col + mul_mat fallback. **Re-check
   after each upstream sync**: the overlay will overwrite this file. Drop the patch if upstream
-  has fixed it; otherwise re-apply it.
+  has fixed it; otherwise re-apply it. (Dropped on 2026-12-31: upstream fixed it in #34391.)
 - **System RAM exhausted / UI freezes during load** with `--load-mode mmap`. On Windows,
   `llama_mmap::unmap_fragment` is a no-op (`src/llama-mmap.cpp`), so the ~15.5 GiB of GPU-bound weights
   stays mapped after being copied into GPU memory, which on an iGPU is also system RAM: up to ~31 GiB
@@ -244,3 +244,10 @@ Checks of the new defaults on the real server:
 - **SYCL:** the MTP layer runs out of device memory at 32K context, so `-Spec` defaults to `none` with `-Backend sycl`.
 - **Prompt cache:** with made-up sessions, a new session after a restart read 856 tokens in 5.6 s instead of 4,525 in
   21.7 s and gave the same answer. The file (303 MiB for 3,673 tokens) includes the MTP state.
+
+## 2026-12-31
+
+- `llama.cpp/` is now a Git submodule at release b13732 instead of a copy of the files. The copy was upstream `5303dd9`
+  (2026-12-11) plus the SYCL patch and some files upstream had deleted. `scripts\update-llama.ps1` moves it to
+  another release. The overlay steps above are history.
+- Upstream's `.github` folder is no longer copied to the workspace root.

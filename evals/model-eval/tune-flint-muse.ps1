@@ -19,7 +19,8 @@ function Format-Config([hashtable]$C) { ($C.Keys | Sort-Object | ForEach-Object 
 function With([hashtable]$B, [hashtable]$N) { $c = $B.Clone(); foreach ($k in $N.Keys) { if ($null -eq $N[$k]) { $c.Remove($k) } else { $c[$k] = $N[$k] } }; $c }
 function Extra([hashtable]$B, [string[]]$A) { $c = $B.Clone(); $c.Extra = @(@($B['Extra']) + $A | Where-Object { $_ }); $c }
 
-$pool = (Get-ChildItem -Path "$ws\llama.cpp\tools\server", "$ws\llama.cpp\common" -Filter *.cpp -File | Sort-Object FullName | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
+# Fixed text (llama.cpp source from 2026-12-11), so that results stay comparable when llama.cpp is updated.
+$pool = [IO.File]::ReadAllText("$ws\evals\sample-text.txt")
 $asks = [ordered]@{
     summarize = 'Summarize what this code does.', 'Now this part.', 'And this part.'
     edit      = 'Repeat this code exactly, with a one-line comment added above each function. Reply with the code only.', 'Same for this part.', 'Same for this part.'

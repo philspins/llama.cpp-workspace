@@ -156,10 +156,8 @@ if ($Mode -eq 'server') {
     } catch { }
     if (-not $serverIsLocal) { $vramTotal = 0 }
 
-    $repo = Join-Path (Split-Path -Parent $PSScriptRoot) 'llama.cpp'
-    $repo = Split-Path -Parent $PSScriptRoot
-    $pool = (Get-ChildItem -Path (Join-Path $repo 'llama.cpp\tools\server'), (Join-Path $repo 'llama.cpp\common') -Filter *.cpp -File |
-             Sort-Object FullName | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
+    # Fixed text (llama.cpp source from 2026-12-11), so that results stay comparable when llama.cpp is updated.
+    $pool = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'evals\sample-text.txt'))
     $sample = $pool.Substring(0, [Math]::Min(40000, $pool.Length))
     $tokens = 0
     try { $tokens = @((Invoke-Json '/tokenize' @{ content = $sample }).tokens).Count } catch { }
