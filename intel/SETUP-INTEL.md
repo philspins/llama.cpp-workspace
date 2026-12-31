@@ -273,16 +273,23 @@ one slot, and speculative decoding with `ngram-mod` plus the model's own MTP lay
 | | Reading, empty / 16K deep | Writing, empty / 16K deep |
 |---|---|---|
 | Vulkan, f16 cache | 322 / 231 | 15.4 / 13.6 |
-| Vulkan, q8_0 cache | 335 / 71 | 14.9 / 12.5 |
+| Vulkan, q8_0 cache (with the local patch of 2026-12-27) | 335 / 255 | 14.9 / 12.8 |
 | SYCL, q8_0 cache | 163 / 147 | 4.2 / 3.8 |
 
 `-Spec both` then writes new code about 1.5x faster (14.8 -> 21.9) and repeated text such as file edits up to about 4x
 faster, and reads about 13% slower. The MTP layer takes ~760 MiB of GPU memory. With a full 32K context the peak was 18176 of
-18343 MiB, so close browsers and other apps that use the GPU, or use `-Spec ngram`. For a 48K context use `-Spec none -Ctx 49152`.
+18343 MiB, so close browsers and other apps that use the GPU, or use `-Spec ngram`.
 `-Backend sycl` runs without speculative decoding by default, because the MTP layer does not fit there.
 
+**For a 48K context use `-CacheType q8_0 -Ctx 49152`.** It needs the same GPU memory as 32K with f16, keeps speculative decoding, and
+writes about 10% slower. A 47K-token prompt takes about 3.5 minutes to read.
+
+**Several conversations:** when another one starts, the server keeps the old one in RAM (~0.7-1.1 GB for a long one), so going back to it takes
+a second instead of minutes. `-CacheRam` (default 2048 MiB) limits that. Builds from before 2026-12-27 crash at this point: rebuild with
+`.\intel\build.ps1 -Backend vulkan`.
+
 **Set the Windows power mode to "Best power efficiency"** (Settings > System > Power). "Best performance" made this model
-read 13-34% slower and write 9-21% slower. All tests are in [WORKLOG.md](WORKLOG.md) (2026-12-26).
+read 13-34% slower and write 9-21% slower. All tests are in [WORKLOG.md](WORKLOG.md) (2026-12-26 and 2026-12-27).
 
 To measure again after a driver, model or llama.cpp update:
 

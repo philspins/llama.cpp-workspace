@@ -27,7 +27,7 @@
 
   The defaults are the fastest settings measured on this machine (2026-12-26, see WORKLOG.md). In tokens/s, empty / 16K deep:
     vulkan, f16 cache   reads 322 / 231, writes 15.4 / 13.6
-    vulkan, q8_0 cache  reads 335 /  71, writes 14.9 / 12.5
+    vulkan, q8_0 cache  reads 335 / 255, writes 14.9 / 12.8   (2026-12-27, needs the local Vulkan patch, see WORKLOG.md)
     sycl, q8_0 cache    reads 163 / 147, writes  4.2 /  3.8
   -Spec both then writes new code ~1.5x and repeated text (file edits) up to ~4x faster, and reads ~13% slower.
   Set the Windows power mode to 'Best power efficiency': 'Best performance' made this model slower.
@@ -35,7 +35,7 @@
 .EXAMPLE
   .\intel\launch-qwen.ps1                     # build it first: .\intel\build.ps1 -Backend vulkan
   .\intel\launch-qwen.ps1 -PromptCache claude-code   # faster session starts, see scripts\prompt-cache.ps1
-  .\intel\launch-qwen.ps1 -Spec none -Ctx 49152      # longer context, slower writing
+  .\intel\launch-qwen.ps1 -CacheType q8_0 -Ctx 49152  # longer context in the same memory, writes ~10% slower
   .\intel\launch-qwen.ps1 -Engram q8          # higher-precision Q8_0 embedding table
   .\intel\launch-qwen.ps1 -CpuMoeLayers 4 -Ctx 8192
   .\intel\launch-qwen.ps1 -LoadMode mmap      # the original behaviour
@@ -58,7 +58,7 @@ param(
     # Prompt-processing micro-batch (-ub). 0 = llama.cpp default (512). Bigger reads prompts faster but
     # needs a bigger compute buffer (shared memory on this iGPU). .\intel\bench.ps1 measures it.
     [int]$UBatch = 0,
-    # KV cache type. f16 uses twice the memory per token of context, but Vulkan reads long prompts 3x faster with it.
+    # KV cache type. q8_0 takes about half the memory per token of context, f16 is a little faster.
     [ValidateSet('q8_0', 'f16')][string]$CacheType = 'f16',
     # Speculative decoding. mtp = draft tokens with the model's own multi-token-prediction layer (extra GPU memory).
     # ngram = copy text that repeats in the context. both = ngram first, then mtp. none = off.
@@ -66,6 +66,9 @@ param(
     [ValidateSet('both', 'ngram', 'mtp', 'none')][string]$Spec = $(if ($Backend -eq 'vulkan') { 'both' } else { 'none' }),
     # Most tokens drafted per step with mtp. 3 was slower than 2.
     [int]$SpecDraftMax = 2,
+    # RAM limit in MiB for conversations the server sets aside when another one starts, ~0.7-1.1 GB per long one.
+    # llama-server's own default (8192) is more than this machine has free while the model is loaded.
+    [int]$CacheRam = 2048,
     # Host to listen on. Use 0.0.0.0 to reach the server from other machines on the LAN.
     [string]$ListenHost = '127.0.0.1',
     # Prompt cache name, e.g. claude-code: lets scripts\prompt-cache.ps1 save prompts to files (in
@@ -112,6 +115,7 @@ $serverArgs = @(
 if ($Engram -eq 'q8') { $serverArgs += '--ple', $engramQ8 }   # replaces the IQ4_NL table in part 2
 if ($CpuMoeLayers -gt 0) { $serverArgs += '--n-cpu-moe', $CpuMoeLayers }
 if ($Parallel -gt 0) { $serverArgs += '-np', $Parallel }
+$serverArgs += '--cache-ram', $CacheRam
 if ($Threads -gt 0) { $serverArgs += '-t', $Threads }
 if ($UBatch -gt 0) { $serverArgs += '-ub', $UBatch, '-b', [Math]::Max(2048, $UBatch) }
 if ($Spec -ne 'none') { $serverArgs += '--spec-type', @{ both = 'ngram-mod,draft-mtp'; ngram = 'ngram-mod'; mtp = 'draft-mtp' }[$Spec] }

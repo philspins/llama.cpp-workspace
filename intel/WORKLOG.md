@@ -244,3 +244,57 @@ Checks of the new defaults on the real server:
 - **SYCL:** the MTP layer runs out of device memory at 32K context, so `-Spec` defaults to `none` with `-Backend sycl`.
 - **Prompt cache:** with made-up sessions, a new session after a restart read 856 tokens in 5.6 s instead of 4,525 in
   21.7 s and gave the same answer. The file (303 MiB for 3,673 tokens) includes the MTP state.
+
+## 2026-12-27
+
+### Review of `hkv_cuda_l4` (Symbolia-Assurance/hybrid-cls-v2, v1.1.0)
+
+A PyTorch and CUDA engine that keeps the K/V of Qwen4's 10 full-attention layers on an NVMe drive and loads only the blocks
+that the model's own indexer picks. **It was not adopted and no code was copied:**
+
+- **It does not run here:** it needs Linux, CUDA and 21-24 GiB of VRAM, because the weights stay on the GPU.
+- **Slower than what we have:** it writes 8-9 tokens/s on an L40S. Its own accuracy target failed (cosine 0.976, target 0.998).
+- **Its main idea is already in llama.cpp:** attention over the picked rows only (PR 33007), and the K/V in a mapped file
+  (`--kv-offload-dir`, PR 34174). The file mode is refused on Windows. PR 33774 (open) keeps the K/V in system RAM and is
+  tested on Windows, for CUDA only.
+
+| Part | Verdict |
+|---|---|
+| One file with the whole session state | same as our prompt cache (`-PromptCache`) |
+| `update_diff()`: swap an edited file inside a context that was already read | not needed, Claude Code appends edits and does not change earlier text. Tested with two questions per run |
+| `compactor.py`: shorten base64, hex and minified lines | not worth it, 2 lines or 0.37% of the tool output in this workspace's sessions |
+| Reading only the picked rows on the Arc GPU | slower, see below |
+
+**Row lists on the Arc 140T:** upstream added the missing Vulkan step (PR 34421, after our sync). In build b13718 at 12K depth it
+reads 163 tokens/s with row lists and 200 without. One list serves 8 tokens and holds up to 16K cells, so below that depth nothing is
+skipped. **After the next upstream sync, set `LLAMA_KV_ROWS_DISABLE=1` on this laptop, or measure again.**
+
+### Vulkan patches: fast q8_0 cache, and a crash fix
+
+**1. q8_0 cache.** Ported PR 34246 (the fast Intel attention kernel also reads a quantized cache) and allowed it on Xe1 GPUs such as
+the 140T, which upstream excludes. Tokens/s at 16K depth:
+
+| Cache | Reading | Writing |
+|---|---|---|
+| f16 | 271 | 14.4 |
+| q8_0, before | 71 | 12.5 |
+| q8_0, patched | 255 | 12.8 |
+
+On the final build all 5,579 `FLASH_ATTN_EXT` cases of `test-backend-ops` pass. Split by `-p` into 5 parallel runs they take 90 seconds
+instead of more than 7 minutes.
+
+**2. Crash when switching conversations.** With the defaults of 2026-12-26 the server died with `ErrorOutOfDeviceMemory` when a second
+prompt followed a long one (17K tokens was enough). It saves the old conversation first, and the Vulkan backend allocated
+a transfer buffer as large as that whole state (~500 MiB). The buffer is now at most 64 MiB on GPUs that share system RAM. Tested with
+f16 at 32K: 31K tokens, then 17K, then 2K, then the first again, which took 0.9 s instead of 121 s. All answers were right.
+
+**3. `launch-qwen.ps1 -CacheRam 2048`.** The server keeps set-aside conversations in RAM, about 0.7-1.1 GB for a long one. Its default limit
+of 8 GB is more than this machine has free with the model loaded.
+
+**What q8_0 is good for:** a 48K context (`-CacheType q8_0 -Ctx 49152`) starts with 17220 MiB of GPU memory, against 17290 for 32K with f16, with
+speculative decoding on in both. The peak with a full context was 18145 of 18343 MiB. Reading 47K tokens took 208 s, and switching to another conversation and back
+worked. `evals/longctx-eval.py` at 14K tokens scored 10/10 values and 10/10 one-character pairs with both cache types. f16 stays the default at 32K because it
+writes ~10% faster.
+
+**After an upstream sync:** PR 34246 is then included. Check whether these two still need to be applied again: the
+`xe_fa_usage && !xe_fa_decode` condition in `ggml-vulkan.cpp`, and the 64 MiB limit in `ggml_vk_staging_size_n` (`ggml-vulkan-buffers.cpp`).
