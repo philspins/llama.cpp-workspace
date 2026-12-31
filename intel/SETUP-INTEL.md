@@ -357,14 +357,14 @@ Poros cannot run on this machine (Windows, Intel GPU). To fine-tune:
 1. On a Linux + NVIDIA (Ampere+) machine or Apple-silicon Mac: `pip install poros-train`,
    `poros train Qwen/Qwen3.8-27B --data chats.jsonl`, then `poros export last --format merged`.
 2. Convert the merged Hugging Face model to GGUF here:
-   `python convert_hf_to_gguf.py <merged_dir> --outtype bf16 --outfile C:\models\my-27b-bf16.gguf`
-   (`pip install -r requirements.txt` first).
+   `python llama.cpp\convert_hf_to_gguf.py <merged_dir> --outtype bf16 --outfile C:\models\my-27b-bf16.gguf`
+   (`pip install -r llama.cpp\requirements.txt` first).
 3. Quantize to fit the GPU:
    `.\build\ReleaseSYCL\bin\llama-quantize.exe C:\models\my-27b-bf16.gguf C:\models\my-27b-IQ4_XS.gguf IQ4_XS`
    (an importance matrix from `llama-imatrix` improves IQ quants).
 4. Run it: `.\intel\run.ps1 -Model C:\models\my-27b-IQ4_XS.gguf`.
 
-Alternatively, keep the base GGUF and convert only the LoRA adapter with `convert_lora_to_gguf.py`,
+Alternatively, keep the base GGUF and convert only the LoRA adapter with `llama.cpp\convert_lora_to_gguf.py`,
 then load it with `--lora`.
 
 ## 10. Troubleshooting

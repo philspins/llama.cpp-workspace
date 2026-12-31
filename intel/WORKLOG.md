@@ -57,7 +57,7 @@ git checkout upstream/master -- .
 Result: tree identical to upstream `2ed8d09` (2026-12-06) plus workspace files. Also removed a stale
 committed `bin/` install dir and an empty `OpenCL-SDK` gitlink with no `.gitmodules`.
 Upstream already contains the **OpenVINO backend** (`ggml/src/ggml-openvino`) and its docs
-(`docs/backend/OPENVINO.md`), and SYCL/Vulkan/OpenVINO all implement `GATED_DELTA_NET` and
+(`llama.cpp/docs/backend/OPENVINO.md`), and SYCL/Vulkan/OpenVINO all implement `GATED_DELTA_NET` and
 `SSM_CONV`, the ops Qwen3.5/3.8 need.
 
 ### 5. Workspace scripts (`intel/`)
@@ -66,7 +66,7 @@ Kept out of upstream directories so future syncs don't conflict:
 
 - `intel/common.ps1`: locates VS 2022 / oneAPI / OpenVINO and imports their `.bat` environments into PowerShell.
 - `intel/build.ps1 -Backend sycl|openvino|vulkan|cpu`: configures and builds into `build\Release<X>`.
-- `intel/download-models.ps1`: resumable model downloads into `C:\models`.
+- `scripts/download-models.ps1`: resumable model downloads into `C:\models`.
 - `intel/run.ps1`: server / cli / bench launcher with per-backend settings.
 
 Problems hit while writing them:
@@ -100,7 +100,7 @@ Problems hit while writing them:
 ### 7. OpenVINO device tests
 
 - `GGML_OPENVINO_STATEFUL_EXECUTION` now prints "deprecated ... use stateless execution (the
-  default)"; the in-tree `docs/backend/OPENVINO.md` still recommends it. Removed from `run.ps1`.
+  default)"; the in-tree `llama.cpp/docs/backend/OPENVINO.md` still recommends it. Removed from `run.ps1`.
 - Qwen3.5-2B Q4_0 on **OpenVINO GPU**: `Concat ... Axis 3 out of the tensor rank range [-3, 2]`
   in the linear-attention conv-state (`conv_states_reshaped` / `qkv_mixed_transposed`), so no output.
 - Qwen3.5-2B Q4_0 on **NPU**: graph compiled (~80 s), then `ZE_RESULT_ERROR_DEVICE_LOST`.
@@ -155,7 +155,7 @@ effective bandwidth, so the quant type isn't the bottleneck.
   also ships standalone tables (`engram/` in the HF repo). `launch-qwen.ps1 -Engram q8` loads part 1 plus
   the 20.3 GiB Q8_0 table via `--ple`; the loader skips part 2 (`llama-model-loader.cpp`: a PLE-only extra
   shard overrides the in-model tensor). It stays CPU-side and lazily read, so it needs no GPU memory.
-  Download with `intel\download-models.ps1 -Only engram-q8 -Verify`; watch with `intel\watch-download.ps1`.
+  Download with `scripts\download-models.ps1 -Only engram-q8 -Verify`; watch with `scripts\watch-downloads.ps1`.
   **Not benchmarked yet**: the claim that Q8_0 prefill speed equals IQ4_NL from NVMe, and that coherence
   improves, is untested here.
 - **Don't run two downloads of the same file.** Both use `curl -C -` on the same path, so the writes

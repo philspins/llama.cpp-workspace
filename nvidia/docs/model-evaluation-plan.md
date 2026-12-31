@@ -5,7 +5,7 @@ The sections after Results are the plan as written before the tests.
 
 ## Results (2026-12-30)
 
-Raw data: `tune-results\model-eval-2026-12-29` (not in git). Scripts: `evals\model-eval`. All at 128K context.
+Raw data: `nvidia\tune-results\model-eval-2026-12-29` (not in git). Scripts: `evals\model-eval`. All at 128K context.
 
 | Model | Coding (19 tasks x 2) | Tool calls (19 x 2) | AIME | MMLU-Pro | Facts found at 16K / 64K / 118K | Speed |
 |---|---|---|---|---|---|---|
@@ -42,7 +42,7 @@ Tuned models (RTX 3080 Ti 12 GB, 128K context or more):
 | Muse 30B IQ2_XXS | 68 t/s | No |
 | Loyal 6GB | 47 t/s (one run, 96K context) | No |
 
-`tune-results\report.md` has an empty reasoning table: that part of `tune-models.ps1` never produced results. So
+`nvidia\tune-results\report.md` has an empty reasoning table: that part of `tune-models.ps1` never produced results. So
 the new models need the same quality test run on the current ones, or there is nothing to compare them with.
 
 Not evaluated yet:
