@@ -126,6 +126,18 @@ $Models = @(
     @{ Tags = @('qwen38-2b-q8'); Folder = 'Qwen3.8-2B'; Repo = 'empero-ai/Qwen3.8-2B-Distill-GGUF'; Rev = 'f4f73582d0b149595450c719b9a7521a03894f9c'; Files = @(
         @{ Path = 'Qwen3.8-2B-Q8_0.gguf'; Size = 2076674432
            Sha256 = '866773b0d68f09a1db9733555e92daff85b617f9a2e601773dff494c5ca2bbf2' }) },
+    # Dory 2.0 4B (NVIDIA, looped hybrid, text only), refusals edited out. Needs nvidia\build-dory.ps1. Run with nvidia\launch-dory.ps1.
+    @{ Tags = @('dory'); Folder = 'Dory2.0-4B-Abliterated'; Repo = 'Kujirachan/NVIDIA-Nemotron-Labs-Dory2.0-4B-CHiPS-Abliterated-GGUF'; Rev = '3bbd93108bd40bc25564eabb6a4d31744f62aeae'; Files = @(
+        @{ Path = 'NVIDIA-Nemotron-Labs-Dory2.0-4B-CHiPS-Abliterated-Q8_0.gguf'; Size = 4386262048
+           Sha256 = '9743b320cee5d576b8d672ee21b611e2a9271b2996a395a8dbfea0ef2a072358' }) },
+    # Nemotron Cascade 3 30B-A3B (NVIDIA, agentic coding MoE, text only), refusals edited out. Tested 2027-01-01, not worth adding.
+    @{ Tags = @('cascade3'); Folder = 'Nemotron-Cascade-3-30B-A3B-Abliterated'; Repo = 'BoldingBuilds/Nemotron-Labs-Cascade-3-30B-A3B-Abliterated-GGUF'; Rev = '51687bedba0fbf5cab15e182d48938f0f2c784a3'; Files = @(
+        @{ Path = 'Cascade3-30B-A3B-Abliterated-Q4_K_M.gguf'; Size = 24515130624
+           Sha256 = 'efe53276dc660c624eadbd13a22d15b8bf35f4ae2cbbe1007cc3e031ff811515' }) },
+    # NemoChonk Nano 95B-A7B (Mistral 5 Nano preview), refusals edited out, GSQ-RCO IQ2_S. Runs out of memory with 32 GB of RAM.
+    @{ Tags = @('nemochonk'); Folder = 'NemoChonk-Nano-95B-A7B-Uncensored'; Repo = 'Abiray/NemoChonk-Nano-95B-A7B-Preview-Uncensored-GSQ-RCO-GGUF'; Rev = 'f6c90266dd2b4d1124bef0f4a921accab38e2edb'; Files = @(
+        @{ Path = 'NemoChonk-Nano-95B-A7B-Preview-Uncensored-GSQ-RCO-IQ2_S.gguf'; Size = 34279095904
+           Sha256 = '531d9f748beecf98b5229b24d6137839013acef7d294c3d928ad03f808be0e07' }) },
     # AtomicChat's Q2 of Flint with the adapter merged: 87-92 t/s on 12 GB, but less exact than Q4.
     @{ Tags = @('flint-q2-uncensored'); Folder = 'Flint-v1.1-Uncensored'; Repo = 'AtomicChat/Flint-v1.1-Uncensored-GGUF'; Rev = 'bc1afa997437bcefb243400cb393dd79870784bb'; Files = @(
         @{ Path = 'Flint-v1.1-Uncensored-experimental-Q2_K_XL.gguf'; Size = 13611490560

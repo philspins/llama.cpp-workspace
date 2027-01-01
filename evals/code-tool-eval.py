@@ -603,6 +603,7 @@ def main():
     ap.add_argument("--suites", default="tools,code")
     ap.add_argument("--seeds", type=int, default=1)
     ap.add_argument("--max-tokens", type=int, default=16384)
+    ap.add_argument("--shard", default="0/1", help="i/n: only every n-th task from task i on, to run parts at the same time (each with its own --out)")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--rescore", action="store_true", help="run the saved code answers in --out against the tests again, needs no server")
     args = ap.parse_args()
@@ -623,6 +624,7 @@ def main():
         (out / "code.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         print(out.name, sum(r["correct"] for r in rows), "/", len(rows), sorted({r["info"] for r in rows if "blocked" in r["info"]}))
         return
+    shard = [int(x) for x in args.shard.split("/")]
     out.mkdir(parents=True, exist_ok=True)
     summary = {}
     for suite in args.suites.split(","):
@@ -631,7 +633,7 @@ def main():
         if path.exists():
             rows = {r["id"]: r for r in map(json.loads, filter(str.strip, path.open(encoding="utf-8")))}
         for seed in range(args.seeds):
-            for t in (CODE if suite == "code" else TOOL_TASKS):
+            for t in (CODE if suite == "code" else TOOL_TASKS)[shard[0]::shard[1]]:
                 rid = f"{t[0]}-{seed}"
                 if rid in rows:
                     continue

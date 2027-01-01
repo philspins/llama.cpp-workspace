@@ -231,6 +231,7 @@ def main():
     ap.add_argument("--max-tokens", type=int, default=32768)
     ap.add_argument("--temperature", type=float, default=None, help="default: the server's")
     ap.add_argument("--timeout", type=int, default=7200)
+    ap.add_argument("--shard", default="0/1", help="i/n: only every n-th question from question i on, to run parts at the same time (each with its own --out)")
     args = ap.parse_args()
 
     out = Path(args.out)
@@ -245,6 +246,8 @@ def main():
                     r = json.loads(line)
                     done[r["id"]] = r
         items = load_suite(suite, args)
+        i0, n = (int(x) for x in args.shard.split("/"))
+        items = items[i0::n]
         for i, it in enumerate(items):
             if it["id"] in done:
                 continue

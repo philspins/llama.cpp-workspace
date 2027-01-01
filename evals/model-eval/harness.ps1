@@ -6,11 +6,12 @@ $dir = Join-Path $res 'model-eval'; New-Item -ItemType Directory -Force "$dir\lo
 $exe = Find-LlamaExe 'llama-server'; $base = "http://127.0.0.1:$Port"
 $tag = $(if ($Tag) { $Tag } else { 'rounds' }); $csv = Join-Path $dir "$tag.csv"; $status = Join-Path $dir "$tag-status.txt"
 $headroom = 512; $stepPrompt = 2000; $stepGen = 400; $servePrompt = 20000
-$launchers = @{ flint = 'launch-flint.ps1'; muse = 'launch-muse.ps1'; qwen4 = 'launch-qwen.ps1'; inkling = 'launch-inkling.ps1'; 'ink-rco' = 'launch-inkling.ps1'; 'ink-ap' = 'launch-inkling.ps1'; defiant = 'launch-defiant.ps1' }
-function Say([string]$T) { $l = "$(Get-Date -Format 'MM-dd HH:mm:ss') $T"; Write-Host $l; Add-Content -LiteralPath $status -Value $l -Encoding ascii }
+$launchers = @{ flint = 'launch-flint.ps1'; muse = 'launch-muse.ps1'; qwen4 = 'launch-qwen.ps1'; inkling = 'launch-inkling.ps1'; 'ink-rco' = 'launch-inkling.ps1'; 'ink-ap' = 'launch-inkling.ps1'; defiant = 'launch-defiant.ps1'; dory = 'launch-dory.ps1'; cascade3 = 'launch-nemotron.ps1'; nemochonk = 'launch-nemotron.ps1' }
+function Say([string]$T) { $l = "$(Get-Date -Format 'MM-dd HH:mm:ss') $T"; Write-Host $l; foreach ($i in 1..10) { try { Add-Content -LiteralPath $status -Value $l -Encoding ascii -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 300 } } }   # a program that reads the file can lock it
 function Get-Vram([string]$F = 'memory.used') { [int](& nvidia-smi.exe "--query-gpu=$F" --format=csv,noheader,nounits | Select-Object -First 1) }
 $total = Get-Vram 'memory.total'
-if (Get-Process llama-server, llama-bench -ErrorAction SilentlyContinue) { throw 'llama-server is running.' }
+# A router without a loaded model takes no VRAM and may stay up.
+if (Get-CimInstance Win32_Process -Filter "Name='llama-server.exe' or Name='llama-bench.exe'" | Where-Object { $_.CommandLine -notlike '*--models-preset*' }) { throw 'llama-server is running.' }
 $idle = Get-Vram
 
 function Format-Config([hashtable]$C) { ($C.Keys | Sort-Object | ForEach-Object { if ($C[$_] -is [bool]) { "-$_" } elseif ($_ -like '*Path' -or $_ -eq 'DraftModel') { "-$_ $(Split-Path -Leaf $C[$_])" } else { "-$_ $(@($C[$_]) -join ' ')" } }) -join ' ' }

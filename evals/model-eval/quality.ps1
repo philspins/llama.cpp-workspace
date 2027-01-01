@@ -14,6 +14,11 @@ $set = @{
     'ink-old-nodraft' = @('launch-inkling.ps1', @{ CpuMoeLayers = 0; Spec = 'none'; UBatch = 256; ModelPath = (Get-ModelPath 'Inkling-2-Mini-Uncensored-AD-IQ2_XXS-Q2.gguf') }, $true)
     'ink-old'   = @('launch-inkling.ps1', @{ CpuMoeLayers = 2; Spec = 'dspark'; SpecDraftMax = 2; UBatch = 256; ModelPath = (Get-ModelPath 'Inkling-2-Mini-Uncensored-AD-IQ2_XXS-Q2.gguf') }, $true)
     defiant     = @('launch-defiant.ps1', @{ Spec = 'mtp'; SpecDraftMax = 2; UBatch = 512 }, $false)
+    # Needs $env:LLAMA_CUDA_BIN = build\dory\bin.
+    'dory-k2'   = @('launch-dory.ps1', @{ Loops = 2 }, $true)
+    'dory-k4'   = @('launch-dory.ps1', @{ Loops = 4 }, $true)
+    cascade3    = @('launch-nemotron.ps1', @{ Model = 'cascade3' }, $true)
+    nemochonk   = @('launch-nemotron.ps1', @{ Model = 'nemochonk' }, $true)
 }
 foreach ($n in $Names) {
     $l, $cfg, $think = $set[$n]; $log = "$dir\logs\q-$n"; $o = "$dir\quality\$n"; New-Item -ItemType Directory -Force $o | Out-Null

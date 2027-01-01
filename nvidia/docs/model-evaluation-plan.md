@@ -31,6 +31,25 @@ Decision by the rules of stage 4: Qwen4 stays the default and Muse is the choice
 and took its place in the router on 2026-12-31. The files of the models that lost were deleted; `scripts\models.ps1` and
 `scripts\make-models.ps1` can get or make each of them again. Defiant, Inkling AD and Qwen3.8-2B are not worth adding.
 
+## Dory, Cascade 3 and NemoChonk (2026-12-31 and 2027-01-01)
+
+Raw data: `nvidia\tune-results\model-eval` (not in git). Same questions, scoring and 128K context as above, refusal-free versions of all three.
+
+| Model | Coding | Tool calls | AIME | MMLU-Pro | Facts found at 16K / 64K / 118K | Speed |
+|---|---|---|---|---|---|---|
+| Dory 2.0 4B Q8_0, 2 loops | 23/38 (9 hit the limit) | 37/38 | 8/10 | 41/56 | 10 / 5 / 6 | 77 t/s |
+| Dory 2.0 4B Q8_0, 4 loops | 22/38 (11 hit the limit) | 35/38 | 8/10 | 47/56 | 10 / 7 / 7 | 49 t/s |
+| Cascade 3 30B-A3B Q4_K_M | 20/38 (7 hit the limit) | 32/38 | 9/10 | 42/56 | 8 / 3 / 2 | 70 t/s, not tuned |
+
+- Dory at 1 and 3 loops: 111 and 60 t/s. Cascade 3 reads later prompts at 1,000 t/s with ubatch 2048 and 470 with 512.
+- Quality ran on several server slots at once (`quality-parallel.ps1`), the older models on one. Speed was measured on one slot.
+- Not known: whether the weak recall of both hybrid models comes from the models, the edited weights, the q8_0 KV cache or llama.cpp.
+- Dory needs an unreleased llama.cpp build (`nvidia\build-dory.ps1`).
+- NemoChonk 95B-A7B IQ2_S (34.3 GB) loads at 32K context and wrote about 18 t/s, but the check stopped it after 22 s with 692 MiB of RAM free (23 GB were free before the start). No quality tests. Script: `memory-nemochonk.ps1`.
+
+None of them is worth adding to the router: Qwen4 is faster and better at tools and recall, and Muse is better at coding.
+The files were deleted on 2027-01-01; `scripts\download-models.ps1` can get each of them again.
+
 ## What we have
 
 Tuned models (RTX 3080 Ti 12 GB, 128K context or more):
